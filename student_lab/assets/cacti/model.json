@@ -1,0 +1,71 @@
+{
+  "model": {
+    "tool": "CACTI 6.5 bundled with gem5/ext/mcpat",
+    "source_commit": "fed0e07e930fecf1e73dce94dd44e69a5bf70c46",
+    "technology": "32nm ITRS high-performance cells and peripherals",
+    "temperature_k": 300,
+    "cache": {
+      "block_bytes": 64,
+      "associativity": 8,
+      "banks": 1,
+      "ports": "1 read/write",
+      "cache_model": "UCA",
+      "data_bus_width_bits": 64,
+      "ecc": false,
+      "tag_bits": {
+        "16KiB": 17,
+        "32KiB": 16
+      },
+      "tag_width_is_assumption": true,
+      "tag_formula": "model assumption: 28-bit physical address width inferred from 256MiB board range, minus line-offset and set-index bits; actual address-bus width is not measured",
+      "optimization_target": "ED^2 from the bundled cache.cfg template"
+    },
+    "results": {
+      "16": {
+        "size_bytes": 16384.0,
+        "associativity": 8.0,
+        "block_bytes": 64.0,
+        "technology_nm": 32.0,
+        "read_nj": 0.00825479,
+        "write_nj": 0.00668392,
+        "subthreshold_leakage_mw": 2.89807,
+        "gate_leakage_mw": 0.65123,
+        "access_ns": 0.214766,
+        "cycle_ns": 0.369919,
+        "height_mm": 0.0782046,
+        "width_mm": 0.387725,
+        "area_mm2": 0.0303219,
+        "leakage_total_mw": 3.5493,
+        "tag_bits": 17.0
+      },
+      "32": {
+        "size_bytes": 32768.0,
+        "associativity": 8.0,
+        "block_bytes": 64.0,
+        "technology_nm": 32.0,
+        "read_nj": 0.0123814,
+        "write_nj": 0.00842018,
+        "subthreshold_leakage_mw": 5.55243,
+        "gate_leakage_mw": 1.17128,
+        "access_ns": 0.25672,
+        "cycle_ns": 0.39652,
+        "height_mm": 0.138297,
+        "width_mm": 0.409173,
+        "area_mm2": 0.0565875,
+        "leakage_total_mw": 6.7237100000000005,
+        "tag_bits": 16.0
+      }
+    }
+  },
+  "energy_formula": {
+    "dynamic_nj": "ReadReq.accesses::total * CACTI Total dynamic read energy per access + WriteReq.accesses::total * CACTI Total dynamic write energy per access",
+    "leakage_nj": "(CACTI Total leakage power of a bank + Total gate leakage power of a bank), both in mW, * ROI time (s) * 1e6",
+    "total_nj": "dynamic_nj + leakage_nj",
+    "average_power_mw": "total_nj / ROI time (us)"
+  },
+  "excluded_activity": [
+    "L1D prefetch lookups and prefetch-triggered line fills",
+    "cache-line refill/write allocation writes on demand misses",
+    "writebacks, snoop/coherence traffic, and all L2/DRAM/CPU energy"
+  ]
+}

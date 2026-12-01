@@ -1,0 +1,142 @@
+"""gem5 entry point. The host runner has already validated the case JSON."""
+import json
+import math
+import os
+import runpy
+import sys
+from pathlib import Path
+
+import m5
+from gem5.components.boards.simple_board import SimpleBoard
+from gem5.components.cachehierarchies.classic.caches.l2cache import L2Cache
+from gem5.components.cachehierarchies.classic.no_cache import NoCache
+from gem5.components.memory import SingleChannelDDR3_1600
+from gem5.components.processors.cpu_types import CPUTypes
+from gem5.components.processors.simple_processor import SimpleProcessor
+from gem5.isas import ISA
+from gem5.resources.resource import BinaryResource
+from gem5.simulate.simulator import Simulator
+from gem5.utils.requires import requires
+from m5.objects import FIFORP, LocalBP, RandomRP, TAGE, TournamentBP
+from m5.params import AddrRange, NULL
+
+ROOT = Path(__file__).resolve().parent
+COURSE = ROOT / "course"
+CONFIG_DIR = COURSE if COURSE.is_dir() else ROOT.parent / "configs/basic"
+sys.path.insert(0, str(CONFIG_DIR))
+sys.path.insert(0, str(ROOT))
+from cache_validation import SelectivePrefetchCacheHierarchy
+from catalog import BINARIES
+
+
+class ClassroomCache(SelectivePrefetchCacheHierarchy):
+    def __init__(self, p):
+        self._settings = p
+        profile = p["prefetch"]
+        levels = {
+            "none": (), "i": ("L1I",), "d": ("L1D",), "l2": ("L2",),
+            "id": ("L1I", "L1D"), "il2": ("L1I", "L2"), "dl2": ("L1D", "L2"),
+            "all": ("L1I", "L1D", "L2"), "stock": ("L1I", "L1D", "L2"),
+            "stride_i": ("L1I",), "stride_inst": ("L1I",),
+        }[profile]
+        next_line = "L1I" in levels and profile not in ("stock", "stride_i", "stride_inst")
+        super().__init__(enabled_levels=levels, l1i_on_inst=next_line or profile == "stride_inst", l1i_next_line=next_line,
+                         l1i_size=f"{p['l1i_kib']}KiB", l1d_size=f"{p['l1d_kib']}KiB",
+                         l2_size=f"{p['l2_kib'] // p['banks']}KiB", l1d_assoc=p["assoc"])
+
+    def incorporate_cache(self, board):
+        super().incorporate_cache(board)
+        p = self._settings
+        for cache in self.l1dcaches:
+            cache.mshrs = p["mshrs"]
+            cache.tag_latency = p["tag_cycles"]
+            cache.data_latency = p["data_cycles"]
+            cache.sequential_access = p["access"] == "sequential"
+            if p["replacement"] != "lru":
+                cache.replacement_policy = {"fifo": FIFORP, "random": RandomRP}[p["replacement"]]()
+        if p["banks"] > 1:
+            bits = int(math.log2(p["banks"]))
+            bank_kib = p["l2_kib"] // p["banks"]
+            # Stripe above every bank's set index so all physical sets are used.
+            stripe_bit = int(math.log2(bank_kib * 1024 // self._l2_assoc))
+            self.extra_l2 = [L2Cache(size=f"{bank_kib}KiB", assoc=self._l2_assoc)
+                             for _ in range(p["banks"] - 1)]
+            for idx, bank in enumerate([self.l2cache, *self.extra_l2]):
+                bank.addr_ranges = [AddrRange(r.start, end=r.end, intlvBits=bits,
+                                              intlvHighBit=stripe_bit + bits - 1, intlvMatch=idx)
+                                    for r in board.mem_ranges]
+                if idx:
+                    if "L2" not in self._enabled_levels:
+                        bank.prefetcher = NULL
+                    self.l2bus.mem_side_ports = bank.cpu_side
+                    self.membus.cpu_side_ports = bank.mem_side
+
+
+def main():
+    case = json.loads(Path(sys.argv[1]).read_text())
+    lesson, work, p = case["lesson"], case["workload"], case["parameters"]
+    name = BINARIES[work]
+    elf = Path(os.environ.get("GEM5LAB_GUEST_DIR", ROOT / "bin")) / name
+    if work == "parallel_roi":
+        config = CONFIG_DIR / "phase04_multicore.py"
+        sys.argv = [str(config), "--binary", str(elf), "--cores", str(p["cores"]),
+                    "--passes", str(p["passes"]), "--pattern", p["pattern"],
+                    "--l2-size", f"{p['l2_kib']}KiB", "--release-file", str(Path(m5.options.outdir)/"release.flag")]
+        runpy.run_path(str(config), run_name="__m5_main__")
+        return
+    requires(isa_required=ISA.RISCV)
+    freq = f"{p['clock_mhz']}MHz"
+    processor = SimpleProcessor(cpu_type=CPUTypes(p["cpu"]), num_cores=p["cores"], isa=ISA.RISCV, clk_freq=freq)
+    if lesson == "minor_pipeline":
+        core = processor.get_cores()[0].get_simobject()
+        core.fetch2ToDecodeForwardDelay = p["fetch_delay"]
+        core.decodeToExecuteForwardDelay = p["decode_delay"]
+        core.decodeInputWidth = p["minor_width"]
+    if p["cpu"] == "o3":
+        for wrapper in processor.get_cores():
+            core = wrapper.get_simobject()
+            core.instQueues[0].numEntries = p["iq"]
+            core.LQEntries, core.numROBEntries = p["lq"], p["rob"]
+            core.issueWidth, core.commitWidth = p["issue_width"], p["commit_width"]
+            if lesson == "branch":
+                core.branchPred.conditionalBranchPred = {
+                    "local": LocalBP, "tournament": TournamentBP, "tage": TAGE}[p["predictor"]]()
+    hierarchy = NoCache() if work == "hello" else ClassroomCache(p)
+    board = SimpleBoard(clk_freq=freq, processor=processor, memory=SingleChannelDDR3_1600(size="256MiB"),
+                        cache_hierarchy=hierarchy)
+    binary = BinaryResource(local_path=str(elf), architecture=ISA.RISCV)
+    if work == "processes":
+        ranks = range(p["cores"])
+        board.set_se_multi_binary_workload([binary] * p["cores"],
+            arguments=[[work, str(p["cores"]), str(i), str(p["data_kib"]), str(p["passes"])] for i in ranks],
+            stdout_files=[Path(m5.options.outdir) / f"worker-{i}.txt" for i in ranks])
+    else:
+        args = []
+        if work == "threads":
+            args = [work, str(p["cores"]), "0", str(p["data_kib"]), str(p["passes"])]
+        elif work == "memory_total":
+            args = ["--kib", str(p["working_kib"]), str(p["passes"])]
+        elif work == "roi":
+            args = ["--kib", str(p["data_kib"]), str(p["passes"]), p["pattern"]]
+        board.set_se_binary_workload(binary, arguments=args)
+    # A stable guest argv[0] keeps its initial stack independent of the host's
+    # installation path. The ROI name has the archived benchmark's byte length.
+    guest_name = "/opt/gem5-classroom/advanced-computer-architecture/phase02/cache/benchmark/" + name
+    for wrapper in processor.get_cores():
+        proc = wrapper.get_simobject().workload[0]
+        proc.cmd = [guest_name, *list(proc.cmd)[1:]]
+        proc.cwd = "/"
+    if len(sys.argv) == 3:
+        # Flush DRAMPower's buffered commands just before the guest resets stats.
+        m5.stats.schedEvent(True, False, int(sys.argv[2]), 0)
+    sim = Simulator(board=board)
+    sim.run()
+    cause, code = sim.get_last_exit_event_cause(), sim.get_last_exit_event_code()
+    print(f"LAB_EXIT code={code} tick={sim.get_current_tick()} cause={cause}", flush=True)
+    if code or cause != "exiting with last active thread context":
+        raise SystemExit(code or 1)
+
+
+if __name__ in ("__main__", "__m5_main__"):
+    main()
+

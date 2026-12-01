@@ -1,0 +1,24 @@
+Offline classroom components
+
+The student kit uses the local gem5 installation. Its simulation code and the
+RISC-V m5 pseudo-instruction sources are from the course workspace based on
+gem5 v26.0.0.0, upstream commit fed0e07e930fecf1e73dce94dd44e69a5bf70c46.
+The release includes the relevant source notices in course/, workloads/ and
+licenses/. The statically linked Linux programs use glibc. See glibc-notices.txt
+and LGPL-2.1.txt. Corresponding benchmark source is under workloads/.
+
+pdf-runtime.zip contains the Python sources and license metadata used by the
+vector-only reports. The included ReportLab 4.4.9 utilities defer the optional
+Pillow image import. python-bidi 0.6.12 uses its pure-Python algorithm entry
+point. arabic-reshaper 3.1.0 joins Persian glyphs. The maintainer build script
+is scripts/bundle_lab_pdf.py in the course workspace.
+https://www.reportlab.com/
+https://github.com/mpcabd/python-arabic-reshaper
+https://github.com/MeirKriheli/python-bidi
+
+Classroom.ttf is DejaVu Sans. FONT-LICENSE.txt covers the PDF font.
+Shabnam-LICENSE.txt covers the two locally served Shabnam web font weights.
+The physical model inputs, outputs, assumptions and technology parameters for
+the two precomputed L1D geometries are under cacti/. Each student experiment
+uses its own freshly simulated access counts and interval length.
+

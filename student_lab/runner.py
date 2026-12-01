@@ -1,0 +1,254 @@
+"""Simulator discovery, repeatable runs and a persistent per-student history."""
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import uuid
+from collections import deque
+from datetime import datetime, timezone
+from itertools import chain
+from pathlib import Path
+
+from catalog import BINARIES, LESSONS, expand
+from measure import energy_metrics, parallel_comparisons, read_case
+
+ROOT = Path(__file__).resolve().parent
+RUN_ID = re.compile(r"[0-9]{8}-[0-9]{6}-[a-f0-9]{8}")
+DEFAULT_OUTPUT = ROOT / "runs"
+
+
+def dump(path, obj):
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def local_builds(names):
+    """Look for source builds when the handout was extracted away from gem5."""
+    queue = deque([(Path.home(), 0), (Path("/opt"), 0)])
+    skip = {"build", "node_modules", "dist", "target", "results", "runs", "vendor", "__pycache__",
+            "site-packages", "venv", "ext"}
+    while queue:
+        root, depth = queue.popleft()
+        if (root/"SConstruct").is_file() and (root/"src/python/m5").is_dir():
+            build = root/"build"
+            if build.is_dir():
+                try:
+                    variants = sorted(build.iterdir(), key=lambda p: (p.name not in ("RISCV", "ALL"), p.name))
+                except OSError:
+                    variants = ()
+                for variant in variants:
+                    for n in names:
+                        yield variant/n
+            continue
+        if depth >= 5:
+            continue
+        try:
+            with os.scandir(root) as entries:
+                children = [Path(e.path) for e in entries if not e.name.startswith(".") and
+                            e.name not in skip and e.is_dir(follow_symlinks=False)]
+        except OSError:
+            continue
+        queue.extend((child, depth + 1) for child in sorted(children, key=lambda p: ("gem5" not in p.name.lower(), p.name)))
+
+
+def discover(explicit=None):
+    names = ("gem5.opt", "gem5.fast", "gem5.debug", "gem5")
+    configured = explicit or os.environ.get("GEM5_BIN")
+    roots = []
+    candidates = []
+    if configured:
+        path = Path(configured).expanduser()
+        found = shutil.which(str(configured)) if not path.exists() else None
+        if not path.is_dir():
+            candidates = [Path(found) if found else path]
+        else:
+            roots.append(path)
+    else:
+        if os.environ.get("GEM5_ROOT"):
+            roots.append(Path(os.environ["GEM5_ROOT"]).expanduser())
+        launch = Path(os.environ.get("GEM5_LAB_START_DIR") or ROOT).expanduser()
+        for loc in (launch, launch.parent, ROOT.parent, Path.cwd(), *list(Path.cwd().parents)[:2]):
+            roots += [loc, loc / "gem5"]
+        home = Path.home()
+        roots += [home/"gem5", home/"src/gem5", home/"workspace/gem5",
+                  home/"projects/gem5", Path("/opt/gem5"), Path("/usr/local")]
+        candidates.extend(Path(found) for n in names if (found := shutil.which(n)))
+    for root in dict.fromkeys(roots):
+        dirs = [root, root/"bin", root/"build/RISCV", root/"build/ALL", root/"RISCV", root/"ALL"]
+        build = root if root.name == "build" else root/"build"
+        if build.is_dir():
+            try:
+                dirs.extend(sorted(p for p in build.iterdir() if p.is_dir()))
+            except OSError:
+                pass
+        for directory in dirs:
+            candidates.extend(directory / n for n in names)
+    errors = []
+    seen = set()
+    fallback = local_builds(names) if not configured else ()
+    for path in chain(candidates, fallback):
+        if not path.is_file() or not os.access(path, os.X_OK):
+            continue
+        path = path.resolve()
+        if path in seen:
+            continue
+        seen.add(path)
+        try:
+            with tempfile.TemporaryDirectory(prefix="gem5-probe-") as tmp:
+                proc = subprocess.run([str(path), "--build-info"], cwd=tmp, capture_output=True,
+                                      text=True, errors="replace", timeout=15)
+            match = re.search(r"^gem5 version\s+(\S+)", proc.stdout, re.M)
+            if proc.returncode or not match:
+                raise ValueError("اطلاعات ساخت خوانده نشد")
+            if not re.search(r"^\s*USE_RISCV_ISA\s*=\s*(True|1)\s*$", proc.stdout, re.M | re.I):
+                raise ValueError("پشتیبانی RISC-V در این ساخت فعال نیست")
+            if int(match[1].split(".")[0]) < 26:
+                raise ValueError("مدل‌های این دوره به رابط gem5 نسخهٔ ۲۶ نیاز دارند")
+            return dict(ready=True, path=str(path), version=match[1])
+        except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+            errors.append(f"{path} — {e}")
+    hint = "ساخت RISC-V یا ALL را با گزینهٔ --gem5 یا متغیر GEM5_BIN معرفی کنید."
+    return dict(ready=False, error=" | ".join(errors + [hint]))
+
+
+def new_run(output, doc, simulator):
+    normalized, cases = expand(doc)
+    if not simulator.get("ready"):
+        raise ValueError(simulator["error"])
+    if not (ROOT/"bin"/BINARIES[LESSONS[normalized["lesson"]]["workload"]]).is_file():
+        raise ValueError("بسته ناقص است. ZIP را با همهٔ پوشه‌های آن استخراج کنید.")
+    when = datetime.now(timezone.utc)
+    run_id = when.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:8]
+    directory = output / run_id
+    directory.mkdir(parents=True)
+    state = dict(id=run_id, lesson=normalized["lesson"], created=when.isoformat(), status="queued",
+                 done=0, total=len(cases), message="در صف اجرا", simulator=simulator)
+    dump(directory/"experiment.json", normalized)
+    dump(directory/"status.json", state)
+    return directory, normalized, cases, state
+
+
+class Cancelled(Exception):
+    pass
+
+
+def invoke(directory, case_path, simulator, guest_dir, stop, pre_tick=None):
+    directory.mkdir(exist_ok=True)
+    args = [simulator["path"], "--listener-mode=off", "--outdir="+str(directory),
+            str(ROOT/"simulate.py"), str(case_path)]
+    if pre_tick is not None:
+        args.append(str(pre_tick))
+    with (directory/"run.log").open("w") as log:
+        proc = subprocess.Popen(args, cwd=directory, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                env={**os.environ, "GEM5LAB_GUEST_DIR": str(guest_dir)})
+        try:
+            until = time.monotonic() + 600
+            while proc.poll() is None:
+                if stop.wait(0.1):
+                    raise Cancelled("اجرا به درخواست شما متوقف شد")
+                if time.monotonic() >= until:
+                    raise RuntimeError("مهلت ده دقیقه‌ای این حالت پایان یافت")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+    if proc.returncode:
+        lines = (directory/"run.log").read_text(errors="replace").splitlines()
+        raise RuntimeError(f"gem5 با کد {proc.returncode} متوقف شد.\n" + "\n".join(lines[-9:])[-1500:])
+
+
+def run_experiment(prepared, stop=None):
+    directory, doc, cases, state = prepared
+    stop = stop or threading.Event()
+    model = LESSONS[doc["lesson"]]
+    rows = []
+    def update(**values):
+        state.update(values)
+        dump(directory/"status.json", state)
+    with (directory/".lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            from report import make_reports
+            update(status="running", message="شروع شبیه‌سازی")
+            with tempfile.TemporaryDirectory(prefix="gem5-classroom-", dir="/tmp") as temp:
+                # libc's /proc/self/exe read in SE exposes the canonical host
+                # path. Stage a regular file at a constant-length ASCII path.
+                guest_dir = Path(temp)
+                binary = BINARIES[model["workload"]]
+                guest = guest_dir/binary
+                shutil.copyfile(ROOT/"bin"/binary, guest)
+                digest = hashlib.sha256(guest.read_bytes()).hexdigest()
+                for n, p in enumerate(cases, 1):
+                    if stop.is_set():
+                        raise Cancelled("اجرا به درخواست شما متوقف شد")
+                    case = dict(lesson=doc["lesson"], workload=model["workload"], parameters=p, guest_sha256=digest)
+                    out = directory / f"case-{n:03}"
+                    out.mkdir()
+                    dump(out/"case.json", case)
+                    update(current=n, message=f"شبیه‌سازی حالت {n} از {len(cases)}")
+                    invoke(out, out/"case.json", state["simulator"], guest_dir, stop)
+                    metrics, roi = read_case(out, case)
+                    if doc["lesson"] == "energy":
+                        update(message=f"بازاجرای انرژی برای حالت {n} از {len(cases)}")
+                        start = int(roi["finalTick"]) - int(roi["simTicks"])
+                        replay = out/"energy"
+                        invoke(replay, out/"case.json", state["simulator"], guest_dir, stop, start - 1)
+                        metrics.update(energy_metrics(replay, case, roi, start))
+                    rows.append(dict(case=n, settings={k: p[k] for k in doc["sweep"]},
+                                     parameters=p, metrics=metrics))
+                    update(done=n)
+            if model["workload"] in ("processes", "threads", "parallel_roi"):
+                parallel_comparisons(rows)
+            update(message="ساخت نمودار و گزارش PDF")
+            result = dict(id=state["id"], created=state["created"], version=state["simulator"]["version"],
+                          experiment=doc, workload=model["workload"], guest_sha256=digest, rows=rows)
+            make_reports(directory, result)
+            dump(directory/"result.json", result)
+            update(status="complete", message="گزارش آماده است")
+        except Cancelled as exc:
+            update(status="cancelled", message=str(exc))
+        except Exception as exc:
+            update(status="failed", message=str(exc) or type(exc).__name__)
+        except KeyboardInterrupt:
+            update(status="cancelled", message="اجرا از پایانه متوقف شد")
+    return state
+
+
+def status(directory):
+    state = load(directory/"status.json")
+    if state["status"] in ("running", "queued"):
+        path = directory/".lock"
+        if path.exists():
+            with path.open() as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return state
+                state = load(directory/"status.json")
+        elif time.time() - (directory/"status.json").stat().st_mtime < 10:
+            return state
+        if state["status"] in ("running", "queued"):
+            state.update(status="interrupted", message="برنامه پیش از پایان این اجرا بسته شد")
+    return state
+
+
+def history(output):
+    if not output.is_dir():
+        return []
+    entries = []
+    for path in sorted(output.iterdir(), reverse=True):
+        if RUN_ID.fullmatch(path.name) and (path/"status.json").is_file():
+            entries.append(status(path))
+    return sorted(entries, key=lambda x: x["created"], reverse=True)
+
