@@ -27,6 +27,20 @@ function drawInternals(view) {
   }
   return svg;
 }
+function panDiagram(diagram) {
+  const panel=el("div",null,"hardware-pan");
+  const arrows=[[-1,"نمایش سمت چپ شکل"],[1,"نمایش سمت راست شکل"]].map(([direction,label])=>{
+    const control=button("",()=>{if(control.getAttribute("aria-disabled")==="false")diagram.scrollLeft+=direction*diagram.clientWidth;},"","chevron");
+    const name=translateUI(label);control.setAttribute("aria-label",name);control.title=name;
+    panel.append(control);return control;
+  });
+  function sync() {
+    arrows[0].setAttribute("aria-disabled",String(diagram.scrollLeft<=1));
+    arrows[1].setAttribute("aria-disabled",String(diagram.scrollLeft+diagram.clientWidth>=diagram.scrollWidth-1));
+  }
+  diagram.addEventListener("scroll",sync,{passive:true});
+  return {panel,sync};
+}
 function hardwareInspector(id) {
   const root=el("section",null,"hardware-inspector");root.id=id;
   const header=el("div",null,"hardware-head"), title=el("h2",translateUI("ساختار داخلی"));
@@ -34,7 +48,9 @@ function hardwareInspector(id) {
   const scope=el("span",null,"hardware-scope");header.append(title,scope);
   const tabs=el("div",null,"hardware-tabs");tabs.setAttribute("role","group");tabs.setAttribute("aria-label",translateUI("قطعهٔ روی شکل"));
   const content=el("div",null,"hardware-content");root.append(header,tabs,content);
-  let models, readings, active="cpu", context="", lastTarget, lastSetting;
+  let models, readings, active="cpu", context="", lastTarget, lastSetting, syncPan;
+  const diagramResize=id==="work-structure"?new ResizeObserver(()=>syncPan?.()):null;
+  diagramResize?.observe(content);
   const buttons={};
   for(const [key,name] of Object.entries(hardwareTabs)){
     const b=button(translateUI(name),()=>{active=key;paint();},"hardware-tab");b.dir="auto";b.dataset.component=key;buttons[key]=b;tabs.append(b);
@@ -47,6 +63,9 @@ function hardwareInspector(id) {
     const figure=el("figure",null,"hardware-figure"),diagram=el("div",null,"hardware-graphic");
     diagram.tabIndex=0;diagram.setAttribute("role","region");diagram.setAttribute("aria-label",view.title);
     diagram.append(drawInternals(view));figure.append(diagram);
+    if(diagramResize){
+      const pan=panDiagram(diagram);figure.append(pan.panel);syncPan=pan.sync;
+    }
     const description=el("div",null,"hardware-description");
     description.append(el("h3",view.title),el("p",view.explanation));
     const facts=el("dl",null,"hardware-facts");
@@ -63,7 +82,7 @@ function hardwareInspector(id) {
       }
       if(observed.childElementCount)description.append(observed);
     }
-    content.replaceChildren(figure,description);
+    content.replaceChildren(figure,description);syncPan?.();
     if(view.activity?.length){
       const section=el("div",null,"per-core-stats");
       const heading=el("h3",translateUI("فعالیت ثبت‌شدهٔ هر هسته"));
@@ -81,7 +100,7 @@ function hardwareInspector(id) {
       table.append(head,body);wrap.append(table);section.append(heading,wrap);content.append(section);
     }
   }
-  return {root,update(pic,metrics,label){
+  return {root,disconnect:()=>diagramResize?.disconnect(),update(pic,metrics,label){
     root.hidden=!pic?.internals;if(root.hidden)return;
     const target=pic.field==="cores"?"cores":hardwareDomain(pic.target);
     const setting=JSON.stringify([pic.field,pic.value,pic.processor]);

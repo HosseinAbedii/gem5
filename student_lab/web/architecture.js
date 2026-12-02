@@ -57,7 +57,9 @@ function processorControls() {
       select.onchange=()=>{doc.parameters.cpu=select.value;changeProcessor();};host.append(select);
     }
   } else {
-    const fixed=el("div",selected.map(id=>cpuName(id,source)).join(" / "),"cpu-fixed");fixed.dir="ltr";host.append(fixed);
+    const fixed=el("div",null,"cpu-fixed");
+    selected.forEach((id,index)=>{if(index)fixed.append(" / ");fixed.append(el("bdi",cpuName(id,source)));});
+    host.append(fixed);
   }
   const help = cpus.length===1 ? translateUI("این آزمایش به ساختار داخلی همین پردازنده وابسته است.") :
     !compared && selected.length ? (profileFor(selected[0],source)?.simobject ?? info.processors[selected[0]]?.[1]) : translateUI("هر مدل انتخاب‌شده، همین برنامه را جداگانه اجرا می‌کند.");
@@ -91,6 +93,63 @@ function svgPiece(tag, props, label) {
   if (label!=null) node.textContent=label;
   return node;
 }
+function compactCircuit(scene) {
+  const left=18, right=146, middle=82, step=101;
+  const branch=scene.nodes[1]?.key==="l1i" && scene.nodes[2]?.key==="l1d";
+  const fanIn=scene.nodes.at(-1)?.key==="sram";
+  const nodes=scene.nodes.map((node,index)=>{
+    let x,y;
+    if(branch) {
+      x=index===1?left:index===2?right:middle;
+      y=index<2?index:index-1;
+    } else if(fanIn) {
+      x=node.key==="sram"?right:left;
+      y=node.key==="sram"?1:index;
+    } else {
+      y=Math.floor(index/2);
+      x=scene.nodes.length%2 && index===scene.nodes.length-1 ? middle : (index+y)%2 ? right:left;
+    }
+    return {...node,x,y:7+y*step};
+  });
+  // The scene paths start and end at a block perimeter. Match those endpoints
+  // before laying out the same connections in the narrow drawing.
+  function nodeAt([x,y]) {
+    return scene.nodes.reduce((closest,node,index)=>{
+      const distance=(x-node.x-53)**2+(y-node.y-38)**2;
+      return distance<closest.distance?{index,distance}:closest;
+    },{distance:Infinity}).index;
+  }
+  const edges=scene.edges.map(points=>{
+    const a=nodes[nodeAt(points[0])], b=nodes[nodeAt(points.at(-1))];
+    const ax=a.x+53,bx=b.x+53,ay=a.y+38,by=b.y+38;
+    if(branch && b.y-a.y>step) return [[a.x+106,ay],[261,ay],[261,by],[b.x+106,by]];
+    if(fanIn || a.y===b.y) {
+      const forward=b.x>a.x, start=forward?a.x+106:a.x, end=forward?b.x:b.x+106;
+      const bend=(start+end)/2;
+      return [[start,ay],[bend,ay],[bend,by],[end,by]];
+    }
+    const start=a.y+77, end=b.y, bend=(start+end)/2;
+    return [[ax,start],[ax,bend],[bx,bend],[bx,end]];
+  });
+  return {...scene,width:270,height:Math.max(...nodes.map(node=>node.y))+84,nodes,edges};
+}
+function fitCircuitLabels(svg) {
+  const limit=95;
+  for (const part of svg.querySelectorAll(".circuit-part")) {
+    const name=part.querySelector(".part-name"), value=part.querySelector(".part-size");
+    if(value.getComputedTextLength()>limit && !part.querySelector(".part-reading")) {
+      const words=value.textContent.split(/\s+/), split=Math.ceil(words.length/2);
+      if(words.length>1) {
+        value.textContent="";
+        value.setAttribute("y","62");name.setAttribute("y","50");
+        value.append(svgPiece("tspan",{x:53},words.slice(0,split).join(" ")),
+          svgPiece("tspan",{x:53,dy:11},words.slice(split).join(" ")));
+      }
+    }
+    for (const text of [name,...(value.childElementCount?value.children:[value])])
+      if(text.getComputedTextLength()>limit){text.setAttribute("textLength",limit);text.setAttribute("lengthAdjust","spacingAndGlyphs");}
+  }
+}
 function circuit(scene, onPart) {
   const svg=svgPiece("svg",{viewBox:"0 0 "+scene.width+" "+scene.height,dir:"ltr",role:onPart?"group":"img",
     "aria-label":translateUI("نمای شماتیک معماری، ")+scene.part});
@@ -98,20 +157,20 @@ function circuit(scene, onPart) {
   scene.edges.forEach(points=>{
     const d=points.map(p=>p.join(",")).join(" ");
     svg.append(svgPiece("polyline",{points:d,fill:"none",stroke:"#81b9bb","stroke-width":2}));
-    const [x,y]=points.at(-1), [px,py]=points.at(-2);
+    const [x,y]=points.at(-1), [px,py]=points.findLast(p=>p[0]!==x || p[1]!==y) ?? points[0];
     const angle=Math.atan2(y-py,x-px)*180/Math.PI;
     svg.append(svgPiece("path",{d:"M -6 -3 L 0 0 L -6 3",transform:"translate("+x+" "+y+") rotate("+angle+")",stroke:"#a5dad1",fill:"none","stroke-width":2}));
   });
   for (const n of scene.nodes) {
     const active=n.key===scene.target || n.changed;
     const g=svgPiece("g",{transform:"translate("+n.x+" "+n.y+")",class:"circuit-part"+(active?" is-active":""),"data-part":n.key});
-    const canEdit=onPart && n.fields.some(k=>currentFields().includes(k));
+    const canEdit=onPart && n.fields.some(k=>currentFields().includes(k) && mapInput(k));
     if(canEdit) {
       g.setAttribute("tabindex","0");g.setAttribute("role","button");g.setAttribute("aria-label",translateUI("تنظیم ")+n.name);
       const choose=()=>onPart(n);
       g.addEventListener("click",choose);g.addEventListener("keydown",ev=>{if(["Enter"," "].includes(ev.key)){ev.preventDefault();choose();}});
     }
-    g.append(svgPiece("title",{},n.name+(n.measured?" · "+n.measured:"")+(canEdit?translateUI(" · رفتن به تنظیمات"):"")));
+    g.append(svgPiece("title",{},[n.name,n.value,n.measured].filter(Boolean).join(" · ")+(canEdit?translateUI(" · رفتن به تنظیمات"):"")));
     g.append(svgPiece("rect",{x:1,y:1,width:104,height:75,rx:8,fill:active?"#204452":"#193744",
       stroke:active?"#ffd68f":"#65858e","stroke-width":active?2.8:1.2,class:"part-frame"}));
     const art=svgPiece("g",{transform:n.reading?"translate(22 3) scale(.83)":"translate(15 7)"});
@@ -123,7 +182,7 @@ function circuit(scene, onPart) {
       }
     }
     g.append(art,svgPiece("text",{x:53,y:n.reading?45:56,"text-anchor":"middle",class:"part-name"},n.title),
-      svgPiece("text",{x:53,y:n.reading?58:70,"text-anchor":"middle",class:"part-size"},n.value));
+      svgPiece("text",{x:53,y:n.reading?58:70,"text-anchor":"middle",class:"part-size","unicode-bidi":"plaintext"},n.value));
     if(n.reading)g.append(svgPiece("text",{x:53,y:72,"text-anchor":"middle",class:"part-reading"},n.reading));
     if(active)g.append(svgPiece("rect",{x:6,y:5,width:6,height:6,rx:2,fill:"#ffd68f"}));svg.append(g);
   }
@@ -177,20 +236,64 @@ function mapLabel(pic) {
   const value=el("bdi",pic.value+(pic.unit?" "+pic.unit:""));label.append(value);return label;
 }
 
+function mapInput(field) {
+  if(field==="cpu") {
+    const host=$("cpu-controls");
+    return $("base-cpu") ?? $("cpu-choice-"+previewedCpu) ?? host.querySelector(".cpu-choices input:checked")
+      ?? host.querySelector(".cpu-choices input");
+  }
+  const input=$("axis-values-"+field) ?? document.querySelector('#axes .axis[data-field="'+field+'"] input') ?? $("field-"+field);
+  return input?.disabled?null:input;
+}
 function pickPart(node) {
-  const candidates=node.fields.filter(k=>currentFields().includes(k));
+  const candidates=node.fields.filter(k=>currentFields().includes(k) && mapInput(k));
   const field=candidates.includes(focusField)?focusField:candidates.find(k=>Object.hasOwn(doc.sweep,k)) ?? candidates[0];
   if(!field)return;
   focusField=field;
-  let input;
-  if(field==="cpu")input=$("base-cpu") ?? $("cpu-controls").querySelector("input,button");
-  else input=$("axis-values-"+field) ?? document.querySelector('#axes .axis[data-field="'+field+'"] input') ?? $("field-"+field);
-  if(input) { const details=input.closest("details");if(details)details.open=true;input.focus(); }
+  const input=mapInput(field), details=input.closest("details");
+  if(details)details.open=true;
+  input.focus();
   updateArchitecture();
 }
 let workInternals;
+const circuitViews=new WeakMap();
+const circuitResize=new ResizeObserver(entries=>{
+  for(const {target:map} of entries) {
+    if(map.isConnected) paintCircuit(map);
+    else clearCircuit(map);
+  }
+});
+function updateCircuit(map, pic, onPart=null) {
+  const view=circuitViews.get(map);
+  if(view) Object.assign(view,{pic,onPart});
+  else {
+    circuitViews.set(map,{pic,onPart});
+    circuitResize.observe(map);
+  }
+  paintCircuit(map);
+}
+function clearCircuit(map) {
+  circuitViews.delete(map);
+  circuitResize.unobserve(map);
+}
+function paintCircuit(map) {
+  const view=circuitViews.get(map), width=map.clientWidth;
+  if(!view || !width)return;
+  const narrow=width<450, {pic,onPart}=view;
+  if(pic===view.drawn && narrow===view.narrow)return;
+  const focused=map.contains(document.activeElement)?document.activeElement.dataset.part:null;
+  const walking=pic===view.drawn ? map.querySelector(".walk-node")?.dataset.part : null;
+  const svg=circuit(narrow?compactCircuit(pic):pic,onPart);
+  svg.classList.toggle("compact-circuit",narrow);
+  map.replaceChildren(svg);
+  fitCircuitLabels(svg);
+  if(walking)svg.querySelector('[data-part="'+walking+'"]')?.classList.add("walk-node");
+  if(focused)svg.querySelector('[data-part="'+focused+'"]')?.focus({preventScroll:true});
+  Object.assign(view,{drawn:pic,narrow});
+}
 function resetArchitecture() {
-  $("work-internals").hidden=true;workInternals=null;
+  $("work-internals").hidden=true;workInternals?.disconnect();workInternals=null;
+  clearCircuit($("diagram"));
   focusField=null;previewCase=1;previewKey="";processorKey="";jsonExperiment=null;previewedCpu=null;
 }
 function updateArchitecture() {
@@ -209,6 +312,7 @@ function updateArchitecture() {
   if(!okay) {
     stand.hidden=true;
     $("tune-cpu").hidden=true;previewedCpu=null;
+    clearCircuit(map);
     map.replaceChildren();$("map-walk").replaceChildren();$("map-case-label").hidden=true;
     caption.textContent=mode==="json" && !jsonState.error?translateUI("در حال بررسی تنظیمات…"):translateUI("با اصلاح ورودی، نقشهٔ همین تنظیمات نمایش داده می‌شود.");
     return;
@@ -221,14 +325,14 @@ function updateArchitecture() {
       if(!workInternals){workInternals=hardwareInspector("work-structure");stand.replaceChildren(workInternals.root);}
       stand.hidden=false;workInternals.update(pic,null,translateUI("پیش‌نمایش تنظیمات")+translateUI(" · حالت ")+format(data.case));
       $("tune-cpu").hidden=mode!=="form" || !doc.sweep.cpu || doc.lesson!=="cpu";
-      map.replaceChildren(circuit(pic,mode==="form"?pickPart:null));
+      updateCircuit(map,pic,mode==="form"?pickPart:null);
       caption.replaceChildren(mapLabel(pic),el("span",pic.explanation));
       $("map-walk").replaceChildren(walkControls(pic,map));
       const picker=$("map-case");picker.replaceChildren();
       data.cases.forEach((v,i)=>{const o=el("option",translateUI("حالت ")+format(i+1)+(v?" · "+v:""));o.value=i+1;picker.append(o);});
       picker.value=data.case;$("map-case-label").hidden=data.cases.length<2;
       $("view-edit-map").textContent=translateUI("روی نقشه · ")+pic.part;
-    } catch(e) { if(serial===previewSerial){stand.hidden=true;map.replaceChildren();caption.textContent=e.message;previewKey="";} }
+    } catch(e) { if(serial===previewSerial){stand.hidden=true;clearCircuit(map);map.replaceChildren();caption.textContent=e.message;previewKey="";} }
   },50);
 }
 function architectureResult(state, data) {
@@ -267,7 +371,8 @@ function architectureResult(state, data) {
       if(row?.coherence)timeline.replaceChildren(coherenceTimeline(row,state.id));
       inside.update(pic,row?.metrics,label+translateUI(" · حالت ")+format(frame.case));
       buttons.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));
-      diagram.replaceChildren(circuit(pic));
+      diagram.querySelector(".walk-node")?.classList.remove("walk-node");
+      updateCircuit(diagram,pic);
       caption.replaceChildren(mapLabel(pic),el("span",pic.explanation));
       walk.replaceChildren(walkControls(pic,diagram));
     }
@@ -303,7 +408,7 @@ function architectureResult(state, data) {
     try {
       const value=await request("/api/runs/"+state.id+"/architecture",{field,case:which});
       if(serial===generation)show(value);
-    }catch(e){if(serial===generation){inside.root.hidden=true;diagram.replaceChildren();controls.replaceChildren();caption.textContent=e.message;evidence.replaceChildren();}}
+    }catch(e){if(serial===generation){inside.root.hidden=true;clearCircuit(diagram);diagram.replaceChildren();controls.replaceChildren();caption.textContent=e.message;evidence.replaceChildren();}}
     finally{if(serial===generation)panel.setAttribute("aria-busy","false");}
   }
   fieldSelect.onchange=()=>load(fieldSelect.value,null);

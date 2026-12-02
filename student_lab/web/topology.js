@@ -46,7 +46,7 @@ function chooseCoreCount(selection,supported){
     next.sweep=source.sweep.l3_kib&&cpuFamily(id,source)!=="noncaching"?{l3_kib:[...source.sweep.l3_kib]}:{};
     if(compare)next.sweep.cores=[1,2,4];else next.parameters.cores=selection;
     adopt(next);route("#model=processes");focusField="cores";bump();
-    $("lesson-title").focus({preventScroll:true});return;
+    $("lesson-title").focus({preventScroll:true});window.scrollTo(0,0);return;
   }
   if(compare && !doc.sweep.cores && Object.keys(doc.sweep).length===3){
     feedback(translateUI("ابتدا یکی از سه محور مقایسه را حذف کنید."));return;

@@ -6,7 +6,7 @@ from functools import lru_cache
 from measure import METRICS, measured_core_activity, stats_blocks
 from internals import recorded_hardware, recorded_l3, structures
 
-ARCHITECTURE_VERSION = 11
+ARCHITECTURE_VERSION = 12
 
 FIELD_MAP = {
     "line_layout": ("ruby", "هر هسته ابتدا یک کلمه می‌خواند. هستهٔ صفر آن را می‌نویسد و هسته‌های دیگر دوباره می‌خوانند. چیدمان آدرس تعیین می‌کند کدام دسترسی‌ها یک خط کش را هدف می‌گیرند.", "line_invalidations"),
