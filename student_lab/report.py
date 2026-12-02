@@ -54,6 +54,9 @@ def scenario(row):
 
 def notes(result):
     key, work = result["experiment"]["lesson"], result["workload"]
+    if work == "coherence":
+        return [tr("ردپای Ruby وضعیت هر خط دادهٔ آزمایش را پس از هر دسترسی نشان می‌دهد. در MI_example حتی خواندن یک هسته می‌تواند مالکیت را از هستهٔ دیگر بگیرد."),
+                tr("زمان و شمارنده‌های Garnet کل برنامه، شامل واکشی دستور، داده و همگام‌سازی هسته‌ها را پوشش می‌دهند. تعداد بی‌اعتبارسازی‌ها فقط مربوط به خطوط دادهٔ آزمایش است.")]
     lines = []
     if work == "roi":
         lines.append(tr("زمان و شمارنده‌ها از حلقهٔ پیمایش داده پس از آماده‌سازی خوانده شده‌اند. وضعیت کش در شروع حلقه حفظ می‌شود. ترتیب تصادفی با بذر ثابت تولید می‌شود."))
@@ -280,9 +283,11 @@ def draw_internal_structure(pdf, diagram, left, top, width):
 def structure_page(pdf, frames, key, result):
     target = frames[-1]["scene"]["target"]
     domain = {"dram":"ram", "prefetch":"l1d", "sram":"l1d", "cacti":"l1d"}.get(target, target)
-    if key=="cores":
+    if result["workload"]=="coherence" and (key=="cores" or target in ("noc","ruby","directory")):
+        domain = "ruby"
+    elif key=="cores":
         domain = "cores"
-    if domain not in ("ram", "l1d", "l1i", "l2", "l3", "cores"):
+    if domain not in ("ram", "l1d", "l1i", "l2", "l3", "cores", "ruby"):
         domain = "cpu"
     width = pdf.w-76
     pdf.header(tr("ساختار داخلی"), LESSONS[result["experiment"]["lesson"]]["title"]+"  /  "+FIELDS[key]["label"])
@@ -439,7 +444,7 @@ def l3_pages(pdf, result):
 
 
 def core_activity_pages(pdf, result, directory):
-    if result["workload"] not in ("processes","threads","parallel_roi"):
+    if result["workload"] not in ("processes","threads","parallel_roi","coherence"):
         return
     title = tr("فعالیت ثبت‌شدهٔ هر هسته")
     headers = [tr("حالت"), tr("شمارهٔ هسته"), tr("دستورهای نهایی‌شده"), tr("چرخه‌ها"), "IPC"]
@@ -524,12 +529,50 @@ def processor_pages(pdf, result):
             pdf.footer()
 
 
+def coherence_pages(pdf, result):
+    if result["workload"] != "coherence":
+        return
+    operations = {"read":tr("خواندن"), "write":tr("نوشتن"), "reread":tr("بازخوانی")}
+    for row in result["rows"]:
+        trace = row["coherence"]
+        cores = row["parameters"]["cores"]
+        steps = trace["steps"]
+        for offset in range(0,len(steps),16):
+            pdf.header(tr("مالکیت خط کش پس از هر دسترسی"),
+                       "Ruby MI_example  /  Garnet   ·   "+tr("حالت ")+fmt(row["case"])+"   ·   "+scenario(row))
+            y = pdf.paragraph(pdf.w-38,156,tr("هر سطر وضعیت خطی را نشان می‌دهد که همان هسته به آن دسترسی داشت. M مالک معتبر و I نسخهٔ نامعتبر است. سطر نوشتن مشخص شده است."),pdf.w-76,10)+8
+            for key in ("noc_packets","noc_flits","noc_latency","time_us","line_invalidations","watched_access_ns"):
+                name,unit=METRICS[key]
+                pdf.text(pdf.w-42,y,name,9.5,MUTED)
+                pdf.text(42,y,fmt(row["metrics"][key])+" "+unit,10,TEAL,"left")
+                y += 17
+            headers = [tr("گام"),tr("دسترسی"),"CPU","PA",tr("مقدار کلمه"),"tick",*[f"L1·C{i}" for i in range(cores)]]
+            width = (pdf.w-76)/len(headers)
+            y += 4
+            pdf.rect(38,y,pdf.w-76,26,PAPER,4)
+            for i,label in enumerate(headers):
+                pdf.text(pdf.w-38-(i+.5)*width,y+17,label,9,TEAL,"center",width-5)
+            y += 32
+            for index,step in enumerate(steps[offset:offset+16], offset+1):
+                line = step["line"]
+                values = [fmt(index), operations[step["op"]], f"C{step['core']}", trace["addresses"][line], fmt(step["word"]),
+                          fmt(step["tick"]), *step["states"][line]]
+                if step["op"]=="write":
+                    pdf.rect(38,y,pdf.w-76,22,"#E1F2E8",3)
+                for i,value in enumerate(values):
+                    pdf.text(pdf.w-38-(i+.5)*width,y+15,value,9.5,TEAL if value=="M" else INK,"center",width-6)
+                pdf.rect(38,y+22,pdf.w-76,.6,LINE)
+                y += 25
+            pdf.footer()
+
+
 def write_pdf(path, result, directory=None):
     pdf = ClassroomPDF(path, result)
     model = LESSONS[result["experiment"]["lesson"]]
     rows = result["rows"]
     focus = ["time_us","dram_bytes","l3_hit_rate"] if result["experiment"]["lesson"]=="l3" else model["metrics"]
     size = 6
+    coherence_pages(pdf, result)
     architecture_pages(pdf, result, directory)
     peak = max(r["metrics"]["time_us"] for r in rows)
     for begin in range(0, len(rows), size):
@@ -591,7 +634,7 @@ def write_pdf(path, result, directory=None):
     if not any(r["parameters"].get("l3_kib") for r in rows):
         params = {k:v for k,v in params.items() if not k.startswith("l3_") or k=="l3_kib"}
     fixed = ["cpu", "cores", "clock_mhz"]
-    if result["workload"] != "hello":
+    if result["workload"] not in ("hello","coherence"):
         fixed += ["l1i_kib", "l1d_kib", "l2_kib", "prefetch"]
     for k in fixed:
         if k not in sweep and len({r["parameters"][k] for r in rows}) == 1:

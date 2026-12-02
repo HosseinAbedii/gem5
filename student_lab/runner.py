@@ -117,7 +117,8 @@ def discover(explicit=None):
                 raise ValueError(tr("پشتیبانی RISC-V در این ساخت فعال نیست"))
             if int(match[1].split(".")[0]) < 26:
                 raise ValueError(tr("مدل‌های این دوره به رابط gem5 نسخهٔ ۲۶ نیاز دارند"))
-            return dict(ready=True, path=str(path), version=match[1])
+            from coherence import supports_coherence
+            return dict(ready=True, path=str(path), version=match[1], ruby_garnet=supports_coherence(path))
         except (OSError, ValueError, subprocess.TimeoutExpired) as e:
             errors.append(f"{path} — {e}")
     hint = tr("ساخت RISC-V یا ALL را با گزینهٔ --gem5 یا متغیر GEM5_BIN معرفی کنید.")
@@ -130,6 +131,8 @@ def new_run(output, doc, simulator):
         raise ValueError(simulator["error"])
     if not (ROOT/"bin"/BINARIES[LESSONS[normalized["lesson"]]["workload"]]).is_file():
         raise ValueError(tr("بسته ناقص است. ZIP را با همهٔ پوشه‌های آن استخراج کنید."))
+    if normalized["lesson"]=="coherence" and not simulator.get("ruby_garnet"):
+        raise ValueError(tr("برای این کارگاه یک gem5 دارای RISC-V، پروتکل Ruby MI_example، شبکهٔ Garnet و ProtocolTrace متصل کنید."))
     if normalized.get("processors"):
         classes = available(simulator)
         for profile in normalized["processors"].values():
@@ -154,6 +157,8 @@ def invoke(directory, case_path, simulator, guest_dir, stop, pre_tick=None):
     directory.mkdir(exist_ok=True)
     args = [simulator["path"], "--listener-mode=off", "--outdir="+str(directory),
             str(ROOT/"simulate.py"), str(case_path)]
+    if load(case_path)["workload"]=="coherence":
+        args[1:1] = ["--debug-flags=ProtocolTrace", "--debug-file=protocol.trace.gz"]
     if pre_tick is not None:
         args.append(str(pre_tick))
     with (directory/"run.log").open("w") as log:
@@ -231,7 +236,13 @@ def _run_experiment(prepared, stop):
                         invoke(replay, out/"case.json", state["simulator"], guest_dir, stop, start - 1)
                         metrics.update(energy_metrics(replay, case, roi, start))
                     row = dict(case=n, settings=settings, parameters=p, metrics=metrics)
-                    if model["workload"] in ("processes", "threads", "parallel_roi"):
+                    if model["workload"]=="coherence":
+                        from coherence import read_timeline
+                        timeline = read_timeline(out, p, int(roi["simFreq"]))
+                        row["coherence"] = timeline
+                        metrics["line_invalidations"] = timeline["invalidations"]
+                        metrics["watched_access_ns"] = sum(s["access_ns"] for s in timeline["steps"]) / len(timeline["steps"])
+                    if model["workload"] in ("processes", "threads", "parallel_roi", "coherence"):
                         row["core_activity"] = measured_core_activity(roi,p["cores"])
                     rows.append(row)
                     update(done=n, phase="case_done")

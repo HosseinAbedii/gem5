@@ -6,9 +6,13 @@ from functools import lru_cache
 from measure import METRICS, measured_core_activity, stats_blocks
 from internals import recorded_hardware, recorded_l3, structures
 
-ARCHITECTURE_VERSION = 10
+ARCHITECTURE_VERSION = 11
 
 FIELD_MAP = {
+    "line_layout": ("ruby", "هر هسته ابتدا یک کلمه می‌خواند. هستهٔ صفر آن را می‌نویسد و هسته‌های دیگر دوباره می‌خوانند. چیدمان آدرس تعیین می‌کند کدام دسترسی‌ها یک خط کش را هدف می‌گیرند.", "line_invalidations"),
+    "coherence_rounds": ("ruby", "هر دور همان ترتیب خواندن و نوشتن را تکرار می‌کند و وضعیت کش بین دورها حفظ می‌شود.", "line_invalidations"),
+    "noc_topology": ("noc", "در حالت تک‌مسیریاب، تمام کنترلرها به یک مسیریاب وصل‌اند. در شبکهٔ خطی هر کنترلر یک مسیریاب دارد و پیام‌ها از پیوندهای بین آن‌ها عبور می‌کنند.", "noc_latency"),
+    "link_cycles": ("noc", "این مقدار، تأخیر هر پیوند داخلی و خارجی Garnet به واحد چرخه است.", "noc_latency"),
     "l3_kib": ("l3", "پس از خطای L2، کش مشترک L3 می‌تواند به درخواست پاسخ دهد. ظرفیت آن تعیین می‌کند چند خط اینجا جا می‌گیرد.", "dram_bytes"),
     "l3_assoc": ("l3", "تعداد راه‌ها مشخص می‌کند چند خط با شاخص یکسان در یک مجموعهٔ L3 جا می‌گیرند.", "l3_hit_rate"),
     "l3_cycles": ("l3", "تأخیر انتخابی جداگانه به برچسب، داده و پاسخ L3 اعمال می‌شود. تأخیر خطای اندازه‌گیری‌شده به مسیر حافظه نیز بستگی دارد.", "time_us"),
@@ -61,6 +65,8 @@ def default_field(doc):
     return next(iter(doc["sweep"]), next(iter(LESSONS[doc["lesson"]]["template"]["sweep"]), "clock_mhz"))
 
 def topology(lesson, target, p):
+    if lesson=="coherence":
+        return ["core","ruby","noc","directory","dram"]
     if target=="core" and "processor_id" in p and p["cpu"]=="o3":
         return ["core","fetch","issue","execute","commit"]
     if target=="core" and "processor_id" in p and p["cpu"]=="minor":
@@ -79,6 +85,9 @@ def topology(lesson, target, p):
     return ["core","l1i","l1d","l2","dram"]
 
 def node_value(key,p,lesson):
+    if key=="ruby": return f"{p['cores']} × 32 KiB"
+    if key=="noc": return value_label("noc_topology", p["noc_topology"])
+    if key=="directory": return "MI_example"
     if key=="core":
         name = {"timing":"Timing","minor":"Minor","o3":"O3","atomic":"Atomic","noncaching":"NonCaching"}[p["cpu"]]
         return f"{p['cores']}× {name}" if p["cores"]>1 else name
@@ -97,6 +106,8 @@ def node_value(key,p,lesson):
 def scene(lesson, p, field, actual=None):
     p = {**{k:f["default"] for k,f in FIELDS.items()}, **LESSONS[lesson]["base"], **p, **recorded_l3(actual)}
     target, explanation, metric = FIELD_MAP[field]
+    if lesson=="coherence" and field=="cores":
+        explanation, metric = tr("هر هسته یک کش یکپارچهٔ خصوصی و یک کنترلر Ruby دارد. هسته‌های بیشتر در هر دور خواندن‌های بیشتری انجام می‌دهند."), "noc_packets"
     keys = topology(lesson,target,p)
     if p["l3_kib"] and "l2" in keys and "dram" in keys:
         keys.insert(keys.index("dram"),"l3")
@@ -198,17 +209,18 @@ def measured(result, field=None, case=None, directory=None):
         folder = directory / f"case-{r['case']:03}" if directory else None
         actual = recorded_hardware(folder) if folder else None
         picture = scene(doc["lesson"],r["parameters"],field,actual)
-        if result.get("workload") in ("processes","threads","parallel_roi"):
+        if result.get("workload") in ("processes","threads","parallel_roi","coherence"):
             activity = r.get("core_activity")
             if activity is None and folder:
                 activity = archived_core_activity(folder,result["workload"],r["parameters"]["cores"])
             if activity:
-                picture["internals"]["cores"]["activity"] = activity
+                picture["internals"]["ruby" if result.get("workload")=="coherence" else "cores"]["activity"] = activity
         readings = {"core":("ipc","IPC"),"l1d":("l1d_misses","miss"),"l1i":("l1i_misses","miss"),
                     "l2":("l2_misses","miss"),"l3":("l3_hits","hit"),"iq":("iq_full","full"),"lq":("lq_full","full"),
                     "rob":("rob_full","full"),"issue":("issue_full","at limit"),"commit":("commit_full","at limit"),
                     "predict":("branch_misses","mispred."),"prefetch":("prefetches","issued"),
                     "cacti":("cache_nj","nJ"),"sram":("area_mm2","mm²"),"dram":("dram_bytes","B")}
+        if doc["lesson"]=="coherence": readings.update(ruby=("line_invalidations","inv."), noc=("noc_packets","pkt"))
         if doc["lesson"]=="ram": readings["dram"]=("dram_read_bw","MB/s")
         if doc["lesson"]=="energy": readings["dram"]=("energy_uj","µJ")
         if doc["lesson"]=="cacti": readings["l1d"]=("cache_mm2","mm²")
@@ -224,7 +236,7 @@ def measured(result, field=None, case=None, directory=None):
             node["reading"] = f"{number} {unit}"
             node["measured"] = f"{METRICS[metric][0]} · {number} {METRICS[metric][1]}".strip()
         return dict(case=r["case"],scene=picture)
-    primary = FIELD_MAP[field][2]
+    primary = "noc_packets" if doc["lesson"]=="coherence" and field=="cores" else FIELD_MAP[field][2]
     lesson_metrics = LESSONS[doc["lesson"]]["metrics"]
     extra = result.get("metric_definitions", {})
     profile_keys = [k for k in extra if k in row["metrics"] or (other and k in other["metrics"])]

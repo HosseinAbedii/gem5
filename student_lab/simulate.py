@@ -101,6 +101,10 @@ def main():
     lesson, work, p = case["lesson"], case["workload"], case["parameters"]
     name = BINARIES[work]
     elf = Path(os.environ.get("GEM5LAB_GUEST_DIR", ROOT / "bin")) / name
+    if work == "coherence":
+        from ruby_sim import run_coherence
+        run_coherence(p, elf)
+        return
     if work == "parallel_roi":
         config = CONFIG_DIR / "phase04_multicore.py"
         sys.argv = [str(config), "--binary", str(elf), "--cores", str(p["cores"]),

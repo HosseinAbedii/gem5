@@ -188,9 +188,10 @@ function bump(save = true) {
   const summary = mode === "form" ? formSummary() : {total:jsonState.count,error:jsonState.error};
   const known = summary.total != null && !summary.error;
   $("count").textContent = known ? format(summary.total)+translateUI(" حالت برای اجرا") : summary.error ? translateUI("تنظیمات نیاز به اصلاح دارد") : translateUI("در حال بررسی JSON…");
-  $("run-hint").textContent = !info.engine.ready ? translateUI("اتصال شبیه‌ساز را از بالای صفحه تنظیم کنید.") : activeId ? translateUI("یک آزمایش در حال اجراست.") :
+  const rubyUnavailable = (mode==="json"?jsonExperiment?.lesson:doc.lesson)==="coherence" && info.engine.ruby_garnet===false;
+  $("run-hint").textContent = rubyUnavailable ? translateUI("برای این کارگاه، یک ساخت RISC-V با MI_example، Garnet و ProtocolTrace را متصل کنید.") : !info.engine.ready ? translateUI("اتصال شبیه‌ساز را از بالای صفحه تنظیم کنید.") : activeId ? translateUI("یک آزمایش در حال اجراست.") :
     summary.error || (doc.lesson === "energy" ? translateUI("دو اجرای gem5 برای هر حالت انرژی") : translateUI("اجرا روی همین رایانه"));
-  $("run").disabled = pending || Boolean(activeId) || !info.engine.ready || !known;
+  $("run").disabled = pending || Boolean(activeId) || rubyUnavailable || !info.engine.ready || !known;
   $("run-label").textContent = pending ? translateUI("در حال ارسال…") : activeId ? translateUI("اجرا در جریان است") : translateUI("اجرای آزمایش");
   const count = Object.keys(doc.sweep).length;
   $("add-axis").disabled = count>=3 || !currentFields().some(k=>!Object.hasOwn(doc.sweep,k) && (k!=="cpu" || processorOptions(current(),doc).length>1));
@@ -393,7 +394,9 @@ function measurementTable(data, keys, raw, file, lesson) {
     if (raw) {
       const td = el("td"), path = "case-"+String(row.case).padStart(3,"0")+"/";
       td.append(link(translateUI("آمار"),file(path+"stats.txt")),link(translateUI("پیکربندی"),file(path+"config.ini")),link(translateUI("لاگ"),file(path+"run.log")));
-      if (lesson === "energy") td.append(link(translateUI("آمار انرژی"),file(path+"energy/stats.txt"))); tr.append(td);
+      if (lesson==="coherence") td.append(link("ProtocolTrace",file(path+"protocol.trace.gz?download")));
+      if (lesson==="energy") td.append(link(translateUI("آمار انرژی"),file(path+"energy/stats.txt")));
+      tr.append(td);
     }
     body.append(tr);
   }

@@ -16,6 +16,12 @@ sys.path.insert(0, str(COURSE_TOOLS))
 from run_phase05_dram_energy import DRAM, rank_energy, stats_blocks
 
 METRICS = {
+    "watched_access_ns": ("میانگین زمان دسترسی به دادهٔ زیر نظر", "ns"),
+    "noc_hops": ("میانگین پرش شبکه برای هر فلیت دریافتی", ""),
+    "noc_packets": ("بسته‌های تزریق‌شده در Garnet", ""),
+    "noc_flits": ("فلیت‌های تزریق‌شده در Garnet", ""),
+    "noc_latency": ("تأخیر میانگین بستهٔ دریافت‌شده", "ns"),
+    "line_invalidations": ("بی‌اعتبارسازی خطوط دادهٔ آزمایش", ""),
     "l3_accesses": ("دسترسی‌های تقاضا به L3", ""),
     "l3_hits": ("برخوردهای تقاضا در L3", ""),
     "l3_misses": ("خطاهای تقاضا در L3", ""),
@@ -64,6 +70,11 @@ def validate_guest(directory, case):
             raise ValueError(tr("کلاس ساخته‌شدهٔ هسته‌ها با تعریف پردازنده هم‌خوان نیست."))
     if not re.search(r"^LAB_EXIT code=0 tick=\d+ cause=exiting with last active thread context$", log, re.M):
         raise ValueError(tr("خروج موفق برنامهٔ مهمان تأیید نشد"))
+    if work == "coherence":
+        for rank in range(p["cores"]):
+            if (directory / f"worker-{rank}.txt").read_text().strip() != "COHERENCE_OK":
+                raise ValueError(tr("مقدار دادهٔ خوانده‌شده در هستهٔ {0} تأیید نشد.").format(rank))
+        return
     words, passes = 128 * p["data_kib"], p["passes"]
     if work == "hello":
         good = "Hello world!" in log.splitlines()
@@ -237,6 +248,10 @@ def read_case(directory, case):
     ctrl = "board.memory.mem_ctrl."
     if p["cpu"] not in ("atomic","noncaching") and ctrl+"bytesReadSys" in s and ctrl+"bytesWrittenSys" in s:
         metrics["dram_bytes"] = int(s[ctrl+"bytesReadSys"]) + int(s[ctrl+"bytesWrittenSys"])
+    if work=="coherence":
+        from coherence import network_metrics
+        metrics.update(network_metrics(cfg, s, p))
+        return metrics, s
     if case["lesson"] in ("ram", "cache_workshop", "l3"):
         ctrl_names = [k for k in cfg if re.fullmatch(r"board\.memory\.mem_ctrl\d*", k)]
         ranges = cfg["board"]["mem_ranges"].split(":")

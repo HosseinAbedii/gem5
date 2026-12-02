@@ -5,7 +5,7 @@ function profileFor(id, experiment) {
 }
 function cpuFamily(id, experiment) { return profileFor(id,experiment)?.family ?? id; }
 function processorOptions(model, experiment) {
-  if (model.workload==="parallel_roi") return model.cpus;
+  if (["parallel_roi","coherence"].includes(model.workload)) return model.cpus;
   const profiles={...info.processor_library,...experiment?.processors};
   return [...model.cpus,...Object.keys(profiles).filter(id=>model.cpus.includes(profiles[id].family))];
 }
@@ -123,7 +123,7 @@ function fillProfile(profile, preserveName=false) {
     surface.replaceChildren(el("p",info.processors[family][1]),path);
   }
   knobs.oninput=preview;preview();
-  const compatible=current().workload!=="parallel_roi" && current().cpus.includes(family);
+  const compatible=!["parallel_roi","coherence"].includes(current().workload) && current().cpus.includes(family);
   $("profile-save").textContent=compatible?translateUI("ذخیره و انتخاب پردازنده"):translateUI("ذخیره و باز کردن کارگاه پردازنده");
   $("profile-save-hint").textContent=compatible?translateUI("در آزمایش، محور مقایسه بر مقدار ذخیره‌شدهٔ مدل اولویت دارد."):translateUI("این خانواده را می‌توانید در کارگاه مدل‌های پردازنده اجرا کنید.");
 }
@@ -186,7 +186,7 @@ async function openProcessor() {
       try{
         const result=await request("/api/processors",readProfile());
         info.processor_library[result.id]=result.processor;
-        const incompatible=current().workload==="parallel_roi" || !current().cpus.includes(result.processor.family);
+        const incompatible=["parallel_roi","coherence"].includes(current().workload) || !current().cpus.includes(result.processor.family);
         if(incompatible)openLesson("cpu",true,false);
         doc.processors={...doc.processors,[result.id]:result.processor};doc.parameters.cpu=result.id;delete doc.sweep.cpu;
         processorKey="";dialog.close();changeProcessor();feedback(translateUI("پردازندهٔ «")+result.processor.name+translateUI("» ذخیره و برای آزمایش انتخاب شد."),true);
