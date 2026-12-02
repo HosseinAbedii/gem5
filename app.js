@@ -181,10 +181,10 @@ function bump(save = true) {
   if (!doc) return;
   const summary = mode === "form" ? formSummary() : {total:jsonState.count,error:jsonState.error};
   const known = summary.total != null && !summary.error;
-  $("count").textContent = known ? format(summary.total)+" · "+translateUI("تنظیمات نمونه") : summary.error ? translateUI("تنظیمات نیاز به اصلاح دارد") : translateUI("در حال بررسی JSON…");
-  $("run-hint").textContent = translateUI("حالت‌های نمونه را روی نقشه انتخاب کنید.");
-  $("run").disabled = false;
-  $("run-label").textContent = translateUI(Object.hasOwn(classroomDemo.samples,doc.lesson) ? "مشاهدهٔ نتیجهٔ این مدل" : "مشاهدهٔ نتایج نمونه");
+  $("count").textContent = known ? format(summary.total)+translateUI(" حالت برای اجرا") : summary.error ? translateUI("تنظیمات نیاز به اصلاح دارد") : translateUI("در حال بررسی JSON…");
+  $("run-hint").textContent = translateUI("برای اجرای آزمایش از ویزارد استفاده کنید.");
+  $("run").disabled = true;
+  $("demo-sample").textContent = translateUI(runs.some(r=>r.lesson === doc.lesson) ? "مشاهدهٔ نتیجهٔ این مدل" : "مشاهدهٔ نتایج نمونه");
   const count = Object.keys(doc.sweep).length;
   $("add-axis").disabled = count>=3 || !currentFields().some(k=>!Object.hasOwn(doc.sweep,k) && (k!=="cpu" || processorOptions(current(),doc).length>1));
   const checking = mode === "json" && jsonState.pending === true;
@@ -192,7 +192,6 @@ function bump(save = true) {
   $("architecture-view").inert = checking;
   if (checking && jsonExperiment) processorControls();
   else updateArchitecture();
-  classroomDemo.freezeInputs();
   if (save) remember();
 }
 function renderFields(reset = false) {
@@ -434,7 +433,9 @@ function paintResults(state, data, experiment) {
   csv.download = state.id + ".csv";
   const config = link(translateUI("مدل JSON"),classroomDemo.resultPath(state.id,"experiment.json"),"download-link","braces");
   config.download = state.id + ".json";
-  downloads.append(csv,config);
+  const pdf = link(translateUI("گزارش نمونه PDF"),classroomDemo.resultPath(state.id,"report.pdf"),"pdf","download");
+  pdf.download = state.id + "-" + labLanguage + ".pdf";
+  downloads.append(pdf,csv,config);
   content.append(meta,downloads,el("p",format(data.rows.length)+translateUI(" حالت · بازهٔ اندازه‌گیری ")+scope,"result-meta"));
   if (data.observation) content.append(el("p",data.observation,"notice"));
   const kpis = el("div",null,"kpis");
@@ -613,7 +614,7 @@ async function init() {
     }catch(err){feedback(err.message);}finally{e.target.value="";}
   };
   $("export").onclick=async()=>{try{downloadJson((await validated()).experiment);}catch(e){feedback(e.message);}};
-  $("run").onclick=async()=>{
+  $("demo-sample").onclick=async()=>{
     await listRuns();
     const sample = runs.find(entry => entry.lesson === doc.lesson);
     await openRun(sample?.id || runs[0]?.id || null,true);

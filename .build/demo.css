@@ -27,17 +27,8 @@
 }
 .demo-result-label { color: #654516; font-size: .85rem; }
 .demo-noscript { padding: 1rem; text-align: center; }
-#add-axis, #add-processor, #tune-cpu, #import, #validate,
-.remove-axis, .processor-modes, .axis-entry > button, .core-counts .cpu-help {
-  display: none !important;
-}
-#form-pane input:disabled, #form-pane select:disabled, #cpu-controls input:disabled,
-#cpu-controls select:disabled {
-  opacity: 1;
-  color: #36545b;
-  -webkit-text-fill-color: currentColor;
-  cursor: default;
-}
+#run:disabled { opacity: .7; }
+#demo-sample { min-height: 44px; }
 @media (max-width: 900px) {
   .demo-strip-inner { align-items: flex-start; }
   .demo-strip p { max-width: 62ch; }

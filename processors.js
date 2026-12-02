@@ -93,12 +93,12 @@ function profileInput(key, spec, value, native, pinned=true) {
 function fillProfile(profile, preserveName=false) {
   const cls=$("profile-class").value, descriptor=processorProbe.classes[cls];
   if (!descriptor)return;
-  recordedPicker(cls);
+  $("profile-recorded").hidden=true;
   const family=descriptor.family, knobs=$("profile-knobs"), native=$("profile-native");
   if(!preserveName)$("profile-name").value=profile?.name ?? "";
   knobs.replaceChildren();native.replaceChildren();$("profile-suggested").replaceChildren();
   const inherited=(!profile && cpuFamily(doc.parameters.cpu,doc)===family) ? doc.parameters : {};
-  const allowed=info.lessons.cpu.availability;
+  const allowed=info.processor_knobs;
   const keys=["clock_mhz",...Object.keys(allowed).filter(k=>info.fields[k].group!==translateUI("کش و حافظه") && allowed[k].includes(family))];
   for (const k of keys) {
     const spec=info.fields[k], value=profile?.parameters[k] ?? inherited[k] ?? spec.default;
@@ -146,7 +146,7 @@ async function openProcessor() {
   const token=++openingProcessor, dialog=$("processor-dialog"), form=$("processor-form");
   form.hidden=true;$("profile-export").disabled=true;$("profile-import").disabled=true;$("profile-source").disabled=true;
   $("processor-close").onclick=()=>dialog.close();
-  dialog.showModal();profileNotice(translateUI("در حال خواندن کلاس‌های پردازنده از gem5 متصل…"));
+  dialog.showModal();profileNotice(translateUI("در حال خواندن کلاس‌های نمونهٔ RISC-V…"));
   try {
     const probe=await request("/api/processor-classes");
     if(token!==openingProcessor || !dialog.open)return;
@@ -157,7 +157,7 @@ async function openProcessor() {
     Object.entries(profiles).forEach(([id])=>source.add(new Option(cpuName(id,doc),id)));
     const select=$("profile-class");select.replaceChildren(...classes.map(k=>new Option(k,k)));
     function load(profile) {
-      if(profile && !Object.hasOwn(probe.classes,profile.simobject))throw Error(translateUI("کلاس این مدل در gem5 متصل وجود ندارد."));
+      if(profile && !Object.hasOwn(probe.classes,profile.simobject))throw Error(translateUI("کلاس این مدل در فهرست نمونه‌های دمو وجود ندارد."));
       select.value=profile?.simobject ?? classes.find(k=>probe.classes[k].family===cpuFamily(doc.parameters.cpu,doc)) ?? classes[0];
       fillProfile(profile);form.hidden=false;
       profileNotice(profile?translateUI("با تغییر این مدل و ذخیره، نسخهٔ تازه‌ای به کتابخانه اضافه می‌شود."):"");

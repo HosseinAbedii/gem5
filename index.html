@@ -5,7 +5,7 @@
   <meta name="color-scheme" content="light"><title>دموی آزمایشگاه gem5</title>
 <meta name="description" content="دموی تعاملی آزمایشگاه معماری کامپیوتر با داده‌های فرضی و پیوند ویزارد نصب محلی.">
   <link rel="preload" href="./Shabnam-400.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=interactive-1"><link rel="stylesheet" href="./processors.css"><link rel="stylesheet" href="./study.css"><script defer src="./translations.js"></script><script defer src="./locale.js"></script><script defer src="./comparison.js"></script><script defer src="./processors.js"></script><script defer src="./architecture.js"></script><script defer src="./topology.js"></script><script defer src="./coherence.js"></script><script defer src="./internals.js"></script><script defer src="./plots.js"></script><script defer src="./chart-studio.js"></script><script defer src="./run-progress.js"></script><link rel="stylesheet" href="./demo.css"><script defer src="./demo.js?v=interactive-1"></script><script defer src="./app.js"></script>
+  <link rel="stylesheet" href="./style.css?v=sandbox-1"><link rel="stylesheet" href="./processors.css"><link rel="stylesheet" href="./study.css"><script defer src="./translations.js?v=sandbox-1"></script><script defer src="./locale.js"></script><script defer src="./comparison.js"></script><script defer src="./processors.js"></script><script defer src="./architecture.js"></script><script defer src="./topology.js"></script><script defer src="./coherence.js"></script><script defer src="./internals.js"></script><script defer src="./plots.js"></script><script defer src="./chart-studio.js"></script><script defer src="./run-progress.js"></script><link rel="stylesheet" href="./demo.css"><script defer src="./demo.js?v=sandbox-1"></script><script defer src="./app.js?v=sandbox-1"></script>
 </head>
 <body>
 <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="i-chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
@@ -48,7 +48,7 @@
 </div></header>
 <section id="install" class="demo-strip" aria-label="دمو با داده‌های فرضی">
   <div class="demo-strip-inner">
-    <div><strong>دمو با داده‌های فرضی</strong><p>منوها، نقشهٔ معماری و نمودارها را ببینید. اجرای واقعی و دریافت PDF روی کامپیوتر خودتان انجام می‌شود.</p></div>
+    <div><strong>دمو با داده‌های فرضی</strong><p>تنظیمات و JSON را تغییر دهید و اثرشان را روی نقشه ببینید. نتایج نمونه ثابت‌اند. برای اجرای واقعی و دریافت PDF از ویزارد استفاده کنید.</p></div>
     <div class="demo-installer-links">
       <a href="https://github.com/HosseinAbedii/gem5/releases/latest/download/Gem5-Lab-Setup.exe">ویزارد ویندوز</a>
       <a href="https://github.com/HosseinAbedii/gem5/releases/latest/download/Gem5-Lab-Linux.run">ویزارد اوبونتو</a>
@@ -93,7 +93,7 @@
           </div>
           <div id="json-pane" role="tabpanel" aria-labelledby="json-tab" hidden>
             <label for="json-box">تعریف آزمایش با JSON</label>
-            <textarea id="json-box" dir="ltr" readonly spellcheck="false" rows="13" aria-describedby="json-message"></textarea>
+            <textarea id="json-box" dir="ltr" spellcheck="false" rows="13" aria-describedby="json-message"></textarea>
             <div class="json-status"><button id="validate" class="soft"><svg class="ico" aria-hidden="true"><use href="#i-check"></use></svg> بررسی JSON</button><span id="json-message" role="status"></span></div>
           </div>
           <div class="file-actions"><button id="import" class="text-btn"><svg class="ico" aria-hidden="true"><use href="#i-upload"></use></svg> ورود فایل JSON</button><button id="export" class="text-btn"><svg class="ico" aria-hidden="true"><use href="#i-download"></use></svg> ذخیرهٔ مدل JSON</button>
@@ -101,7 +101,7 @@
           <div id="feedback" role="status" tabindex="-1" hidden></div>
         </div>
         <div class="run-bar"><div class="run-summary"><span class="run-icon"><svg class="ico" aria-hidden="true"><use href="#i-layers"></use></svg></span><div><strong id="count"></strong><small id="run-hint"></small><button type="button" class="map-shortcut" id="view-edit-map">دیدن محل تغییر روی نقشه</button></div></div>
-          <button class="primary" id="run"><svg class="ico" aria-hidden="true"><use href="#i-play"></use></svg><span id="run-label">اجرای آزمایش</span></button></div>
+          <button class="primary" id="run" disabled aria-describedby="run-hint"><svg class="ico" aria-hidden="true"><use href="#i-play"></use></svg><span id="run-label">اجرای آزمایش</span></button><button id="demo-sample" type="button" class="soft">مشاهدهٔ نتایج نمونه</button></div>
       </section>
     </div>
     <section id="results" class="panel results" hidden aria-labelledby="results-title">
@@ -121,7 +121,7 @@
     <p id="processor-message" class="processor-message" role="status" aria-live="polite"></p>
     <form id="processor-form" hidden>
       <div class="profile-identity"><label>نام پردازنده<input id="profile-name" required maxlength="48" autocomplete="off" placeholder="مثلاً O3 با صدور دو دستور"></label>
-        <label>کلاس در gem5 متصل<select id="profile-class" dir="ltr" required></select></label></div>
+        <label>کلاس نمونهٔ RISC-V<select id="profile-class" dir="ltr" required></select></label></div>
       <div id="profile-architecture" class="profile-architecture"></div>
       <fieldset><legend>تنظیمات پردازنده</legend><p class="hint">گزینه‌های تیک‌خورده در مدل ذخیره می‌شوند. مقدار بقیه از آزمایش گرفته می‌شود.</p><div class="profile-knobs" id="profile-knobs"></div></fieldset>
       <details class="profile-advanced" id="native-section"><summary>پارامترهای اختصاصی کلاس gem5</summary>

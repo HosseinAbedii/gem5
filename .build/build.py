@@ -16,8 +16,8 @@ from pathlib import Path
 UI_MESSAGES = {
     "دموی آزمایشگاه gem5": "gem5 Lab Demo",
     "دمو با داده‌های فرضی": "Demo with fictional data",
-    "منوها، نقشهٔ معماری و نمودارها را ببینید. اجرای واقعی و دریافت PDF روی کامپیوتر خودتان انجام می‌شود.":
-        "Explore the menus, architecture maps and charts. Run simulations and generate PDFs on your own computer.",
+    "تنظیمات و JSON را تغییر دهید و اثرشان را روی نقشه ببینید. نتایج نمونه ثابت‌اند. برای اجرای واقعی و دریافت PDF از ویزارد استفاده کنید.":
+        "Edit the settings or JSON and see the architecture update. Example results are fixed. Use the wizard for real runs and PDFs.",
     "ویزارد ویندوز": "Windows wizard",
     "ویزارد اوبونتو": "Ubuntu wizard",
     "نتایج نمونه": "Sample results",
@@ -35,6 +35,13 @@ UI_MESSAGES = {
         "Gold numbers on the components come from this case's fictional data.",
     "داده‌های فرضی همین حالت": "Fictional data for this case",
     "نمونه پیدا نشد.": "Example not found.",
+    "ویرایشگر دمو بارگذاری نشد. صفحه را دوباره باز کنید.": "The sandbox could not load. Reload this page.",
+    "گزارش نمونه PDF": "Example PDF report",
+    "کلاس نمونهٔ RISC-V": "Example RISC-V class",
+    "در حال خواندن کلاس‌های نمونهٔ RISC-V…": "Loading example RISC-V classes…",
+    "کلاس این مدل در فهرست نمونه‌های دمو وجود ندارد.": "This class is not in the demo catalogue.",
+    "برای اجرای آزمایش از ویزارد استفاده کنید.": "Use the wizard to run the experiment.",
+    "مدل پردازنده در این مرورگر ذخیره می‌شود.": "The processor profile is saved in this browser.",
     "برای دیدن محیط دمو JavaScript را فعال کنید.": "Enable JavaScript to explore the lab demo.",
     "اجرای واقعی از طریق ویزارد روی کامپیوتر شما انجام می‌شود.":
         "Use the wizard to run real simulations on your computer.",
@@ -75,13 +82,9 @@ def build_frontend(source, output, english):
         if src.suffix in {".js", ".css", ".woff2", ".html"}:
             shutil.copyfile(src, output / src.name)
     shutil.copyfile(source / "assets/Shabnam-LICENSE.txt", output / "Shabnam-LICENSE.txt")
-    for name in ("demo.js", "demo.css"):
+    shutil.copyfile(source / "assets/FONT-LICENSE.txt", output / "Report-font-LICENSE.txt")
+    for name in ("demo.js", "demo.css", "sandbox-worker.js"):
         shutil.copyfile(Path(__file__).with_name(name), output / name)
-    demo_js = output / "demo.js"
-    demo_js.write_text(replace(demo_js.read_text(encoding="utf-8"),
-                               "return {request, resultPath, freezeInputs};",
-                               "return {request, resultPath, freezeInputs, samples:" +
-                               json.dumps(dict.fromkeys(SAMPLES, True)) + "};"), encoding="utf-8")
     (output / ".nojekyll").touch()
     (output / "translations.js").write_text(
         "globalThis.englishMessages = " + json.dumps({**english(), **UI_MESSAGES}, ensure_ascii=True) + ";\n",
@@ -96,13 +99,17 @@ def build_frontend(source, output, english):
                    '<link rel="stylesheet" href="./demo.css"><script defer src="./demo.js"></script>'
                    '<script defer src="./app.js"></script>')
     html = html.replace('id="engine" class="engine"', 'id="engine" class="engine" hidden', 1)
-    html = html.replace('id="json-box" dir="ltr"', 'id="json-box" dir="ltr" readonly', 1)
     html = replace(html, " نتایج اجراها</button>", " نتایج نمونه</button>")
-    html = html.replace('./style.css"', './style.css?v=interactive-1"').replace('./demo.js"', './demo.js?v=interactive-1"')
+    html = replace(html, "کلاس در gem5 متصل", "کلاس نمونهٔ RISC-V")
+    html = replace(html, 'id="run"', 'id="run" disabled aria-describedby="run-hint"')
+    html = replace(html, '<span id="run-label">اجرای آزمایش</span></button>',
+                   '<span id="run-label">اجرای آزمایش</span></button>'
+                   '<button id="demo-sample" type="button" class="soft">مشاهدهٔ نتایج نمونه</button>')
+    html = html.replace('./style.css"', './style.css?v=sandbox-1"').replace('./demo.js"', './demo.js?v=sandbox-1"').replace('./app.js"', './app.js?v=sandbox-1"').replace('./translations.js"', './translations.js?v=sandbox-1"')
     html = replace(html, "</div></header>", f"""</div></header>
 <section id="install" class="demo-strip" aria-label="دمو با داده‌های فرضی">
   <div class="demo-strip-inner">
-    <div><strong>دمو با داده‌های فرضی</strong><p>منوها، نقشهٔ معماری و نمودارها را ببینید. اجرای واقعی و دریافت PDF روی کامپیوتر خودتان انجام می‌شود.</p></div>
+    <div><strong>دمو با داده‌های فرضی</strong><p>تنظیمات و JSON را تغییر دهید و اثرشان را روی نقشه ببینید. نتایج نمونه ثابت‌اند. برای اجرای واقعی و دریافت PDF از ویزارد استفاده کنید.</p></div>
     <div class="demo-installer-links">
       <a href="{RELEASE}Gem5-Lab-Setup.exe">ویزارد ویندوز</a>
       <a href="{RELEASE}Gem5-Lab-Linux.run">ویزارد اوبونتو</a>
@@ -123,17 +130,15 @@ def build_frontend(source, output, english):
     app = replace(app, 'activeId = runs.find(r=>live(r.status))?.id || null;', 'activeId = null;')
     app = app.replace("تاریخچهٔ اجراها", "تاریخچهٔ نتایج نمونه").replace("انتخاب اجرای ثبت‌شده", "انتخاب نتیجهٔ نمونه")
     app = app.replace(" اجرای ثبت‌شده", " نتیجهٔ نمونه").replace("نتایج اجراها", "نتایج نمونه")
-    start = app.index('  $(\"run-hint\").textContent =')
+    start = app.index('  const rubyUnavailable =')
     end = app.index('  const count = Object.keys(doc.sweep)', start)
-    app = app[:start] + '''  $("run-hint").textContent = translateUI("حالت‌های نمونه را روی نقشه انتخاب کنید.");
-  $("run").disabled = false;
-  $("run-label").textContent = translateUI(Object.hasOwn(classroomDemo.samples,doc.lesson) ? "مشاهدهٔ نتیجهٔ این مدل" : "مشاهدهٔ نتایج نمونه");
-''' + app[end:]
-    app = replace(app, '  const rubyUnavailable = (mode==="json"?jsonExperiment?.lesson:doc.lesson)==="coherence" && info.engine.ruby_garnet===false;\n', '')
-    app = replace(app, 'format(summary.total)+translateUI(" حالت برای اجرا")', 'format(summary.total)+" · "+translateUI("تنظیمات نمونه")')
+    app = app[:start] + """  $("run-hint").textContent = translateUI("برای اجرای آزمایش از ویزارد استفاده کنید.");
+  $("run").disabled = true;
+  $("demo-sample").textContent = translateUI(runs.some(r=>r.lesson === doc.lesson) ? "مشاهدهٔ نتیجهٔ این مدل" : "مشاهدهٔ نتایج نمونه");
+""" + app[end:]
     start = app.index('  $(\"run\").onclick=async()=>{')
     end = app.index('  $(\"reuse\").onclick=', start)
-    app = app[:start] + '''  $("run").onclick=async()=>{
+    app = app[:start] + '''  $("demo-sample").onclick=async()=>{
     await listRuns();
     const sample = runs.find(entry => entry.lesson === doc.lesson);
     await openRun(sample?.id || runs[0]?.id || null,true);
@@ -148,7 +153,9 @@ def build_frontend(source, output, english):
   csv.download = state.id + ".csv";
   const config = link(translateUI("مدل JSON"),classroomDemo.resultPath(state.id,"experiment.json"),"download-link","braces");
   config.download = state.id + ".json";
-  downloads.append(csv,config);
+  const pdf = link(translateUI("گزارش نمونه PDF"),classroomDemo.resultPath(state.id,"report.pdf"),"pdf","download");
+  pdf.download = state.id + "-" + labLanguage + ".pdf";
+  downloads.append(pdf,csv,config);
 ''' + app[end:]
     app = replace(app, 'raw ? translateUI(\"داده‌ها و فایل‌های هر حالت\") : translateUI(\"سایر شمارنده‌های gem5\")',
                   'translateUI("جدول داده‌های نمونه")')
@@ -161,7 +168,6 @@ def build_frontend(source, output, english):
     app = replace(app, route_key, """  const legacy = {"#results":"#runs","#cpu":"#model=cpu","#memory":"#model=ram","#cores":"#model=processes"};
   const hash=legacy[location.hash] ?? location.hash;""")
     app = replace(app, '  await listRuns();await followAddress(false);', '  await listRuns();bump(false);await followAddress(false);')
-    app = replace(app, "  if (save) remember();", "  classroomDemo.freezeInputs();\n  if (save) remember();")
     app = app.replace("gem5-model-drafts", "gem5-demo-drafts").replace("gem5-classroom-draft-v1", "gem5-demo-draft-v1")
     app = replace(app, 'meta.append(el("span",stamp(r.created)),statusTag(r.status))', 'meta.append(el("span",translateUI("نتایج نمونه"),"status-tag complete"))')
     path.write_text(app.rstrip() + "\n", encoding="utf-8")
@@ -176,26 +182,15 @@ def build_frontend(source, output, english):
         ("اندازه‌گیری همین حالت از آمار gem5.", "داده‌های فرضی همین حالت"),
     ):
         arch = replace(arch, original, demo)
-    arch = arch.replace('currentFields().includes(k) && mapInput(k)', 'currentFields().includes(k)')
-    arch = replace(arch, 'details=input.closest("details")', 'details=input?.closest("details")')
-    arch = replace(arch, '  input.focus();', '  if (input && !input.disabled) input.focus();')
     path.write_text(arch, encoding="utf-8")
 
-    path = output / "topology.js"
-    topology = path.read_text(encoding="utf-8")
-    topology = topology[:topology.index("function chooseCoreCount")] + """function chooseCoreCount(selection,supported){
-  if (selection === 1 && !supported) {
-    $(\"work-structure\").querySelector('[data-component=\"cores\"]')?.click();
-    return;
-  }
-  if (!Array.isArray(doc.sweep.cores)) openLesson(\"processes\",true);
-  const position = doc.sweep.cores.indexOf(selection);
-  focusField = \"cores\";
-  previewCase = position < 0 ? 1 : position + 1;
-  updateArchitecture();
-}
-"""
-    path.write_text(topology, encoding="utf-8")
+    path = output / "processors.js"
+    profiles = path.read_text(encoding="utf-8")
+    profiles = replace(profiles, "در حال خواندن کلاس‌های پردازنده از gem5 متصل…", "در حال خواندن کلاس‌های نمونهٔ RISC-V…")
+    profiles = replace(profiles, "کلاس این مدل در gem5 متصل وجود ندارد.", "کلاس این مدل در فهرست نمونه‌های دمو وجود ندارد.")
+    profiles = replace(profiles, "const allowed=info.lessons.cpu.availability;", "const allowed=info.processor_knobs;")
+    profiles = replace(profiles, 'recordedPicker(cls);', '$("profile-recorded").hidden=true;')
+    path.write_text(profiles, encoding="utf-8")
     path = output / "coherence.js"
     ruby = path.read_text(encoding="utf-8")
     ruby = replace(ruby, 'raw,note,link(translateUI(\"دریافت ردپای اصلی Ruby\"),source,\"download-link\",\"download\")', 'raw,note')
@@ -264,9 +259,35 @@ def write_csv(path, rows):
 def build_data(source, output):
     sys.path.insert(0, str(source))
     from architecture import ARCHITECTURE_VERSION, default_field, measured, scene
-    from catalog import CPU_MODELS, FIELDS, LESSONS, expand, value_label
+    from catalog import CPU_KNOBS, CPU_MODELS, FIELDS, LESSONS, expand, value_label
     from i18n import LANGUAGES, english, using_language
     from measure import METRICS, parallel_comparisons
+    from processors import SUGGESTED, SUGGESTIONS
+    from cpu_probe import NATIVE
+    import report
+
+    class DemoPDF(report.ClassroomPDF):
+        def header(self, title, sub, detail=None):
+            note = "دمو با داده‌های فرضی"
+            badge = UI_MESSAGES[note] if self.result["language"] == "en" else note
+            super().header(title, sub, badge + (" · " + detail if detail else ""))
+
+    report.ClassroomPDF = DemoPDF
+    classes = {
+        "Riscv" + names[0]: dict(family=family, config_type="Base" + names[0], native=NATIVE.get(family, {}))
+        for family, names in CPU_MODELS.items()
+    }
+    modules = {
+        "student_lab/" + name + ".py": (source / (name + ".py")).read_text(encoding="utf-8")
+        for name in ("architecture", "catalog", "cpu_probe", "i18n", "illustration", "internals", "measure", "processors")
+    }
+    # Advisory file locking is specific to the local processor library.
+    processors_path = "student_lab/processors.py"
+    modules[processors_path] = replace(modules[processors_path], "import fcntl\n", "")
+    modules["student_lab/sandbox.py"] = Path(__file__).with_name("sandbox.py").read_text(encoding="utf-8")
+    modules["student_lab/assets/i18n/en.json"] = (source / "assets/i18n/en.json").read_text(encoding="utf-8")
+    modules["scripts/run_phase05_dram_energy.py"] = (source.parent / "scripts/run_phase05_dram_energy.py").read_text(encoding="utf-8")
+    save_json(output / "sandbox-modules.json", modules)
 
     build_frontend(source, output, english)
     for locale in LANGUAGES:
@@ -274,9 +295,10 @@ def build_data(source, output):
         with using_language(locale):
             save_json(target / "info.json", dict(
                 engine=dict(ready=False, ruby_garnet=False), fields=dict(FIELDS), lessons=dict(LESSONS),
-                metrics=dict(METRICS), processors=dict(CPU_MODELS), processor_library={},
+                metrics=dict(METRICS), processors=dict(CPU_MODELS), processor_library={}, processor_knobs=CPU_KNOBS,
                 architecture_version=ARCHITECTURE_VERSION,
             ))
+            save_json(target / "processor-classes.json", dict(classes=classes, suggestions=SUGGESTED, counters=dict(SUGGESTIONS)))
             experiments = {}
             for lesson, model in LESSONS.items():
                 experiment, cases = expand(model["template"])
@@ -295,7 +317,7 @@ def build_data(source, output):
                             internals.append(structure)
                         picture["internals"] = indexes[signature]
                 save_json(target / "models" / (lesson + ".json"), dict(
-                    experiment=experiment, cases=labels, field=field, internals=internals, scenes=scenes,
+                    experiment=experiment, template=model["template"], cases=labels, field=field, internals=internals, scenes=scenes,
                 ))
 
             history = []
@@ -314,6 +336,12 @@ def build_data(source, output):
                 result = dict(id=run_id, version="demo", fictional=True, language=locale, architecture_version=ARCHITECTURE_VERSION,
                               workload=model["workload"], rows=rows, experiment=experiment, observation=UI_MESSAGES[observation]
                               if locale == "en" else observation)
+                result["guest_sha256"] = "Example data" if locale == "en" else "داده‌های فرضی"
+                if lesson == "coherence":
+                    for row in rows:
+                        steps = row["coherence"]["steps"]
+                        row["metrics"]["watched_access_ns"] = sum(step["access_ns"] for step in steps) / len(steps)
+                report.write_pdf(run / "report.pdf", result)
                 save_json(run / "result.json", dict(state=state, experiment=experiment, result=result, default_field=field))
                 save_json(run / "experiment.json", experiment)
                 write_csv(run / "measurements.csv", rows)

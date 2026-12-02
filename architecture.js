@@ -164,7 +164,7 @@ function circuit(scene, onPart) {
   for (const n of scene.nodes) {
     const active=n.key===scene.target || n.changed;
     const g=svgPiece("g",{transform:"translate("+n.x+" "+n.y+")",class:"circuit-part"+(active?" is-active":""),"data-part":n.key});
-    const canEdit=onPart && n.fields.some(k=>currentFields().includes(k));
+    const canEdit=onPart && n.fields.some(k=>currentFields().includes(k) && mapInput(k));
     if(canEdit) {
       g.setAttribute("tabindex","0");g.setAttribute("role","button");g.setAttribute("aria-label",translateUI("تنظیم ")+n.name);
       const choose=()=>onPart(n);
@@ -246,13 +246,13 @@ function mapInput(field) {
   return input?.disabled?null:input;
 }
 function pickPart(node) {
-  const candidates=node.fields.filter(k=>currentFields().includes(k));
+  const candidates=node.fields.filter(k=>currentFields().includes(k) && mapInput(k));
   const field=candidates.includes(focusField)?focusField:candidates.find(k=>Object.hasOwn(doc.sweep,k)) ?? candidates[0];
   if(!field)return;
   focusField=field;
-  const input=mapInput(field), details=input?.closest("details");
+  const input=mapInput(field), details=input.closest("details");
   if(details)details.open=true;
-  if (input && !input.disabled) input.focus();
+  input.focus();
   updateArchitecture();
 }
 let workInternals;
