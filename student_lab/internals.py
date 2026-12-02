@@ -276,7 +276,7 @@ def core_layout(p, actual, attached):
     ys=[82+(i-(count-1)/2)*38 for i in range(count)]
     for i,y in enumerate(ys):
         d.rect(9,y-14,101,28,"#365c64",5)
-        d.label(59,y+4,"Core "+str(i),14,INK)
+        d.label(59,y+4,tr("هستهٔ {0}").format(i),14,INK)
         d.wire((110,y),(136,y))
         if attached:
             for j,label in enumerate(("L1I","L1D")):
@@ -297,7 +297,7 @@ def core_layout(p, actual, attached):
             d.wire((375,82),(389,82));d.box(389,56,79,"L3",str(p["l3_kib"])+" KiB",AMBER)
             d.wire((468,82),(487,82))
         else:
-            d.wire((291,82),(316,82));d.box(316,56,114,"Shared L2",str(capacity)+" KiB",AMBER)
+            d.wire((291,82),(316,82));d.box(316,56,114,tr("کش مشترک L2"),str(capacity)+" KiB",AMBER)
             d.wire((430,82),(467,82))
         d.fact(tr("کش خصوصی هر هسته"),"L1I + L1D")
     else:
@@ -316,7 +316,7 @@ def ruby_network(p):
     xs = [round(45 + i * 500 / (endpoints-1)) for i in range(endpoints)]
     for i, x in enumerate(xs):
         d.box(x-39, 6, 78, f"CPU {i}" if i<count else "DDR3",
-              "Ruby L1" if i<count else "Directory", TEAL if i<count else AMBER)
+              "Ruby L1" if i<count else tr("دایرکتوری"), TEAL if i<count else AMBER)
         if single:
             d.wire((x,58),(x,75),(295,75),(295,102))
         else:

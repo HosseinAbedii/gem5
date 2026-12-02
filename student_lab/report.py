@@ -2,9 +2,11 @@
 from i18n import language, LocalizedCatalog, tr
 import csv
 from math import isfinite
+import re
 import sys
 from html import escape
 from pathlib import Path
+from unicodedata import bidirectional
 
 from architecture import ARCHITECTURE_VERSION, archived_core_activity, measured
 from catalog import FIELDS, LESSONS, value_label
@@ -31,6 +33,30 @@ SHORT = {"l1d_kib":"L1D (KiB)", "l1i_kib":"L1I (KiB)", "l2_kib":"L2 (KiB)", "l3_
 
 
 SHORT = LocalizedCatalog(SHORT)
+MEASUREMENT = re.compile(r"(?<![\w.])\d+(?:[.,٫٬]\d+)* (?:KiB|MiB|MHz|GHz|µs|ns|mm²|µm²)\b")
+
+
+def _has_rtl(text):
+    return any(bidirectional(char) in {"AL", "R"} for char in text)
+
+
+def _pdf_ltr(value):
+    text = str(value)
+    if language() == "fa" and not _has_rtl(text):
+        # Keep a technical value together and separate it from adjacent RTL text.
+        return "\u200f\u202a" + text.replace(" ", "\u00a0") + "\u202c\u200f"
+    return text
+
+
+def _pdf_source(text):
+    if language() == "fa" and _has_rtl(text):
+        return MEASUREMENT.sub(lambda match: _pdf_ltr(match[0]), text)
+    return text
+
+
+def _pdf_display(text):
+    direction = "R" if language() == "fa" and _has_rtl(text) else None
+    return get_display(arabic_reshaper.reshape(text), base_dir=direction).replace("\u200f", "")
 
 
 def fmt(val):
@@ -172,9 +198,8 @@ class ClassroomPDF:
         if language() == "en" and not physical:
             x = self.w - x
             align = {"left":"right", "right":"left", "center":"center"}[align]
-        s = str(s)
         # ReportLab's embedded TTF receives joined glyph forms in visual order.
-        display = get_display(arabic_reshaper.reshape(s))
+        display = _pdf_display(_pdf_source(str(s)))
         width = pdfmetrics.stringWidth(display, "LabFa", size)
         if limit and width > limit:
             size *= limit / width
@@ -183,29 +208,36 @@ class ClassroomPDF:
         draw = {"left": self.c.drawString, "center": self.c.drawCentredString, "right": self.c.drawRightString}[align]
         draw(x, self.h-y, display)
 
-    def paragraph(self, right, y, s, width, size=10.4):
+    def wrap(self, text, width, size):
+        lines = []
         line = ""
-        for word in s.split():
-            attempt = (line + " " + word).strip()
-            if pdfmetrics.stringWidth(get_display(arabic_reshaper.reshape(attempt)), "LabFa", size) > width and line:
-                self.text(right, y, line, size)
-                y += 18
+        for word in re.split(r"[ \t\r\n]+", _pdf_source(text).strip()):
+            attempt = f"{line} {word}" if line else word
+            if line and pdfmetrics.stringWidth(_pdf_display(attempt), "LabFa", size) > width:
+                lines.append(line)
                 line = word
             else:
                 line = attempt
         if line:
-            self.text(right, y, line, size)
+            lines.append(line)
+        return lines
+
+    def paragraph(self, right, y, s, width, size=10.4):
+        for line in self.wrap(s, width, size):
+            self.text(right, y, line, size, limit=width)
             y += 18
         return y
 
-    def header(self, title, sub):
+    def header(self, title, sub, detail=None):
         self.page += 1
         self.rect(0, 0, self.w, 6, TEAL)
         self.text(38, 39, "gem5  /  CLASSROOM", 11.5, TEAL, "left")
         self.text(self.w-38, 39, tr("آزمایشگاه معماری کامپیوتر"), 11.5, MUTED)
         self.rect(38, 54, self.w-76, 80, INK, 10)
         self.text(self.w-54, 88, title, 21, "#FFFFFF", limit=self.w-115)
-        self.text(self.w-54, 114, sub, 10, "#C0EBE1", limit=self.w-115)
+        self.text(self.w-54, 111 if detail else 114, sub, 10, "#C0EBE1", limit=self.w-115)
+        if detail:
+            self.text(self.w-54, 125, detail, 10, "#C0EBE1", limit=self.w-115)
 
     def footer(self):
         self.rect(38, self.h-49, self.w-76, 1, LINE)
@@ -301,11 +333,17 @@ def structure_page(pdf, frames, key, result):
         pdf.text(pdf.w-38, y+8, label, 12, TEAL, limit=width)
         y = draw_internal_structure(pdf, diagram, 38, y+18, width) + 18
         y = pdf.paragraph(pdf.w-38, y, diagram["explanation"], width, 9.5)
-        facts = "   |   ".join(f"{label}  {value}" for label,value in diagram["facts"])
+        facts = "   |   ".join(f"{label}  {_pdf_ltr(value)}" for label,value in diagram["facts"])
         y = pdf.paragraph(pdf.w-38, y, facts, width, 9)
         row = next(r for r in result["rows"] if r["case"] == case)
-        readings = "   |   ".join(f"{METRICS[k][0]}  {fmt(row['metrics'][k])} {METRICS[k][1]}"
-                                   for k in diagram["metrics"] if row["metrics"].get(k) is not None)
+        readings = []
+        for metric in diagram["metrics"]:
+            value = row["metrics"].get(metric)
+            if value is not None:
+                label, unit = METRICS[metric]
+                reading = _pdf_ltr(f"{fmt(value)} {unit}".strip())
+                readings.append(f"{label}  {reading}")
+        readings = "   |   ".join(readings)
         if readings:
             y = pdf.paragraph(pdf.w-38, y, readings, width, 9)
         y += 14
@@ -366,40 +404,57 @@ def architecture_pages(pdf, result, directory):
         frames = [f for f in (view["reference"],view["selected"]) if f]
         model = LESSONS[doc["lesson"]]
         pdf.header(tr("تغییر در معماری"), model["title"] + "  /  " + FIELDS[key]["label"])
-        y = pdf.paragraph(pdf.w-38,157,frames[-1]["scene"]["explanation"],pdf.w-76,10.2)+5
-        for frame in frames:
-            pic = frame["scene"]
-            label = tr("حالت {0}  |  {1}  |  {2}  {3} {4}").format(fmt(frame['case']), pic['part'], FIELDS[key]['label'], pic['value'], pic['unit'])
-            pdf.text(pdf.w-38,y+12,label,11,TEAL,limit=pdf.w-76)
-            width = pdf.w-76
-            draw_architecture(pdf,pic,38,y+21,width)
-            y += 34+width*pic["height"]/pic["width"]
+        width = pdf.w-76
+        y = pdf.paragraph(pdf.w-38, 157, frames[-1]["scene"]["explanation"], width, 10.2)+5
         if len(frames) == 2:
-            text = tr("اندازه‌گیری در حالت‌های {0} و {1}.").format(fmt(frames[0]['case']), fmt(frames[1]['case']))
+            caption = tr("اندازه‌گیری در حالت‌های {0} و {1}.").format(fmt(frames[0]['case']), fmt(frames[1]['case']))
             if key!="cpu" or not doc.get("processors"):
-                text += tr(" سایر تنظیمات مقایسه یکسان‌اند.")
+                caption += tr(" سایر تنظیمات مقایسه یکسان‌اند.")
         else:
-            text = tr("اندازه‌گیری این حالت در همان بازهٔ آماری آزمایش.")
-        text += tr(" عددهای طلایی روی قطعه‌ها از آمار همین حالت‌اند.")
-        y = pdf.paragraph(pdf.w-38,y+14,text,pdf.w-76,9.7)+3
-        if view["finding"]:
-            y = pdf.paragraph(pdf.w-38,y+7,view["finding"],pdf.w-76,9.5)+3
+            caption = tr("اندازه‌گیری این حالت در همان بازهٔ آماری آزمایش.")
+        caption += tr(" عددهای طلایی روی قطعه‌ها از آمار همین حالت‌اند.")
+        finding = view["finding"]
+
         headers = [tr("تغییر"), tr("مقدار انتخابی"), tr("مقدار مرجع"), tr("شاخص اندازه‌گیری")] if len(frames)==2 else [tr("مقدار"), tr("شاخص اندازه‌گیری")]
-        col = (pdf.w-76)/len(headers)
-        pdf.rect(38,y,pdf.w-76,25,PAPER,4)
-        for i,label in enumerate(headers):
-            pdf.text(38+(i+.5)*col,y+17,label,9,TEAL,"center")
-        y += 25
+        col = width/len(headers)
+        table_rows = []
         for metric in view["evidence"]:
             v, old = metric["value"], metric["before"]
             unit = metric["unit"]
             label = metric["label"] + (f" ({unit})" if unit else "")
             delta = "—" if old is None or v is None else fmt(abs(v-old))+(tr(" واحد درصد ") if unit=="%" else " ")+(tr("افزایش") if v>old else tr("کاهش") if v<old else tr("تغییر"))
             values = [delta,fmt(v),fmt(old),label] if len(frames)==2 else [fmt(v),label]
-            for i,val in enumerate(values):
-                pdf.text(38+(i+.5)*col,y+16,val,9.3,INK,"center",col-6)
-            pdf.rect(38,y+22,pdf.w-76,.6,LINE)
-            y += 23
+            cells = [pdf.wrap(value, col-12, 9.3) for value in values]
+            table_rows.append((23 + 12*(max(map(len, cells))-1), cells))
+
+        # Keep both diagrams on the same page as their measured comparison.
+        text_height = 17 + 18*len(pdf.wrap(caption, width, 9.7))
+        if finding:
+            text_height += 10 + 18*len(pdf.wrap(finding, width, 9.5))
+        table_height = 25 + sum(height for height, _ in table_rows)
+        room = pdf.h-67 - y - 34*len(frames) - text_height - table_height
+        diagram_ratio = sum(frame["scene"]["height"]/frame["scene"]["width"] for frame in frames)
+        diagram_width = min(width, room/diagram_ratio)
+
+        for frame in frames:
+            pic = frame["scene"]
+            label = tr("حالت {0}  |  {1}  |  {2}  {3} {4}").format(fmt(frame['case']), pic['part'], FIELDS[key]['label'], pic['value'], pic['unit'])
+            pdf.text(pdf.w-38, y+12, label, 11, TEAL, limit=width)
+            draw_architecture(pdf, pic, (pdf.w-diagram_width)/2, y+21, diagram_width)
+            y += 34+diagram_width*pic["height"]/pic["width"]
+        y = pdf.paragraph(pdf.w-38, y+14, caption, width, 9.7)+3
+        if finding:
+            y = pdf.paragraph(pdf.w-38, y+7, finding, width, 9.5)+3
+        pdf.rect(38, y, width, 25, PAPER, 4)
+        for i, label in enumerate(headers):
+            pdf.text(38+(i+.5)*col, y+17, label, 9, TEAL, "center")
+        y += 25
+        for row_height, cells in table_rows:
+            for i, lines in enumerate(cells):
+                for j, line in enumerate(lines):
+                    pdf.text(38+(i+.5)*col, y+16+12*j, line, 9.3, INK, "center", col-12)
+            pdf.rect(38, y+row_height-1, width, .6, LINE)
+            y += row_height
         pdf.footer()
         structure_page(pdf, frames, key, result)
 
@@ -539,7 +594,8 @@ def coherence_pages(pdf, result):
         steps = trace["steps"]
         for offset in range(0,len(steps),16):
             pdf.header(tr("مالکیت خط کش پس از هر دسترسی"),
-                       "Ruby MI_example  /  Garnet   ·   "+tr("حالت ")+fmt(row["case"])+"   ·   "+scenario(row))
+                       _pdf_ltr("Ruby MI_example / Garnet")+"   ·   "+tr("حالت ")+fmt(row["case"]),
+                       scenario(row))
             y = pdf.paragraph(pdf.w-38,156,tr("هر سطر وضعیت خطی را نشان می‌دهد که همان هسته به آن دسترسی داشت. M مالک معتبر و I نسخهٔ نامعتبر است. سطر نوشتن مشخص شده است."),pdf.w-76,10)+8
             for key in ("noc_packets","noc_flits","noc_latency","time_us","line_invalidations","watched_access_ns"):
                 name,unit=METRICS[key]
@@ -595,14 +651,18 @@ def write_pdf(path, result, directory=None):
         y += 12
         columns = list(reversed(focus)) + [None]
         step = (pdf.w-76)/len(columns)
-        pdf.rect(38, y, pdf.w-76, 38, PAPER, 4)
-        for i,k in enumerate(columns):
+        headings = [METRICS[key] if key else (tr("حالت"), "") for key in columns]
+        labels = [pdf.wrap(label, step-12, 9.8) for label, _ in headings]
+        max_lines = max(map(len, labels))
+        header_height = max(38, 14 + 11*max_lines + (13 if any(unit for _, unit in headings) else 0))
+        pdf.rect(38, y, pdf.w-76, header_height, PAPER, 4)
+        for i, (lines, (_, unit)) in enumerate(zip(labels, headings)):
             cx = 38 + (i+.5)*step
-            label, unit = METRICS[k] if k else (tr("حالت"), "")
-            pdf.text(cx, y+16, label, 9.8, TEAL, "center", step-6)
+            for j, line in enumerate(lines):
+                pdf.text(cx, y+15+11*j, line, 9.8, TEAL, "center", step-12)
             if unit:
-                pdf.text(cx, y+30, unit, 8.7, MUTED, "center")
-        y += 38
+                pdf.text(cx, y+17+11*max_lines, unit, 8.7, MUTED, "center")
+        y += header_height
         for row in batch:
             for i,k in enumerate(columns):
                 value = row["case"] if k is None else row["metrics"].get(k)
@@ -660,7 +720,7 @@ def write_pdf(path, result, directory=None):
         pdf.rect(x-246, baseline+6, 246, .5, LINE)
     y += ((len(params)+1)//2)*23 + 20
     pdf.text(pdf.w-38, y, tr("اثر انگشت برنامهٔ مهمان  /  SHA-256"), 9.8, MUTED)
-    pdf.text(38, y+20, result["guest_sha256"], 9, INK, "left")
+    pdf.text(pdf.w-38, y+20, result["guest_sha256"], 9, INK)
     pdf.footer()
     pdf.c.save()
 

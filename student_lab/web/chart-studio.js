@@ -29,11 +29,12 @@ function chartStudio(data, keys, onInspect) {
   });
   const control=(name,label,opts,value,onChange)=>{
     const l=el("label",translateUI(label)),s=selectField({options:opts},value);
-    s.id=name;l.htmlFor=s.id;l.append(s);controls.append(l);
+    s.id=name;s.title=s.selectedOptions[0]?.textContent??"";l.htmlFor=s.id;l.append(s);controls.append(l);
     s.onchange=()=>{onChange(s.value);render();$(name)?.focus({preventScroll:true});};
   };
   const names=(ks,formatKey)=>Object.fromEntries(ks.map(k=>[k,formatKey(k)]));
-  let selected=null,visibleSvg;
+  let selected=null,visibleSvg,alternate,alternateStage;
+  let plotWidth=690;
   function selectCase(row,text,axis){
     selected=row.case;detail.textContent=text;
     inspect.hidden=false;markSelected();onInspect(row.case,axis);
@@ -84,21 +85,41 @@ function chartStudio(data, keys, onInspect) {
     }else{
       control("plot-order","ترتیب میله‌ها",{asc:translateUI("کم به زیاد"),desc:translateUI("زیاد به کم"),case:translateUI("شمارهٔ حالت")},cfg.order,v=>{cfg.order=v;});
     }
-    visibleSvg=makePlot(data,cfg,(row,note)=>selectCase(row,note,grid?cfg.axis:null),matchMedia("(max-width:600px)").matches);
-    stage.replaceChildren(visibleSvg);caption.textContent=translateUI(descriptions[cfg.view]);detail.textContent="";inspect.hidden=true;selected=null;
+    caption.textContent=translateUI(descriptions[cfg.view]);detail.textContent="";inspect.hidden=true;selected=null;
     companion.replaceChildren();
+    alternate=undefined;alternateStage=undefined;
     // A second view gives context without repeating the selected measurement.
-    let alternate;
     if(cfg.view!=="matrix"&&cfg.axes.length>1)alternate={...cfg,view:"matrix",metric:data.experiment.lesson==="ram"?"dram_read_bw":info.lessons[data.experiment.lesson].metrics[0]};
     else if(cfg.view!=="parts"&&cfg.mix)alternate={...cfg,view:"parts"};
     else if(cfg.view!=="sweep"&&cfg.axes.length)alternate={...cfg,view:"sweep",metric:info.lessons[data.experiment.lesson].metrics[0]};
     if(alternate){
       const summary=el("details",null,"companion-plot");summary.open=data.rows.length<=12;
       summary.append(el("summary",translateUI("نمودار مکمل")+" · "+translateUI(plotViews[alternate.view])));
-      const region=el("div",null,"plot-stage compact-stage");region.tabIndex=0;
-      region.append(makePlot(data,alternate,(row,note)=>selectCase(row,note,["matrix","sweep"].includes(alternate.view)?alternate.axis:null),matchMedia("(max-width:600px)").matches));summary.append(region);companion.append(summary);
+      alternateStage=el("div",null,"plot-stage compact-stage");alternateStage.tabIndex=0;
+      summary.append(alternateStage);companion.append(summary);
     }
+    renderPlots();
   }
+  function renderPlots(){
+    const draw=(options,target)=>{
+      const axis=["matrix","sweep"].includes(options.view)?options.axis:null;
+      const focused=document.activeElement?.closest?.("[data-case]");
+      const restore=target.contains(focused)?focused.dataset.case:null;
+      const svg=makePlot(data,options,(row,note)=>selectCase(row,note,axis),plotWidth);
+      target.replaceChildren(svg);
+      if(restore)Array.from(svg.querySelectorAll("[data-case]")).find(node=>node.dataset.case===restore)?.focus({preventScroll:true});
+      return svg;
+    };
+    visibleSvg=draw(cfg,stage);
+    if(alternateStage)draw(alternate,alternateStage);
+    markSelected();
+  }
+  const resizeObserver=new ResizeObserver(([entry])=>{
+    if(!panel.isConnected){resizeObserver.disconnect();return;}
+    const width=Math.floor(entry.contentRect.width);
+    if(width>0&&width!==plotWidth){plotWidth=width;renderPlots();}
+  });
+  resizeObserver.observe(stage);
   function download(){
     const clone=visibleSvg.cloneNode(true);clone.setAttribute("role","img");
     for(const n of clone.querySelectorAll("[tabindex]")){n.removeAttribute("tabindex");n.removeAttribute("role");n.removeAttribute("aria-pressed");}

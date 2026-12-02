@@ -59,7 +59,7 @@ function runTimeline(state, experiment) {
     const history=el("ol",null,"run-log");
     for(const entry of (pending?events.slice(-7):events.slice()).reverse()){
       const time=el("time",new Date(entry.at).toLocaleTimeString(numberLocale,{hour:"2-digit",minute:"2-digit",second:"2-digit"}));
-      time.dateTime=entry.at;const item=el("li");const label=phaseLabel(entry.phase);
+      time.dateTime=entry.at;time.dir="ltr";const item=el("li");const label=phaseLabel(entry.phase);
       item.append(time,el("span",label+(entry.case?" · "+translateUI("حالت ")+format(entry.case):"")));history.append(item);
     }
     panel.append(el("h3",pending?translateUI("آخرین رویدادها"):translateUI("رویدادهای ثبت‌شده")),history);

@@ -7,6 +7,7 @@ function compareRuns(state, result) {
   const hint=el("p",translateUI("مرجع و حالت مورد بررسی را انتخاب کنید. هر جفت میله مقیاس مشترک همان شاخص را دارد."),"hint");
   const controls=el("div",null,"compare-controls"), output=el("div",null,"compare-output");
   output.setAttribute("aria-live","polite");panel.append(heading,hint,controls,output);
+  const percent=new Intl.NumberFormat(numberLocale,{style:"percent",maximumSignificantDigits:5,signDisplay:"exceptZero"});
   const history=runs.filter(r=>r.id!==state.id && r.lesson===state.lesson && r.status==="complete");
   const source=el("select"), reference=el("select"), target=el("select");
   for(const [text,input,id] of [[translateUI("اجرای مرجع"),source,"comparison-source"],[translateUI("حالت مرجع"),reference,"comparison-base"],[translateUI("حالت مورد بررسی"),target,"comparison-target"]]){
@@ -62,7 +63,7 @@ function compareRuns(state, result) {
       const delta=100*Math.abs(b.metrics.time_us/a.metrics.time_us-1);
       const phrasing=ratio===1?translateUI("زمان شبیه‌سازی در دو حالت برابر بود."):
         ratio>1?translateUI("زمان حالت انتخابی {0}٪ کمتر از مرجع بود."):translateUI("زمان حالت انتخابی {0}٪ بیشتر از مرجع بود.");
-      reading.append(el("strong",phrasing.replace("{0}",compactValue(delta))));
+      reading.append(el("strong",phrasing.replace(/\{0\}([%٪])/u,(_,symbol)=>"\u2066"+compactValue(delta)+symbol+"\u2069")));
       const formula=el("p",translateUI("شتاب نسبت به مرجع")+" = ","compare-speed");
       const values=el("bdi",format(a.metrics.time_us)+" µs / "+format(b.metrics.time_us)+" µs = "+compactValue(ratio)+"×");
       values.dir="ltr";formula.append(values);reading.append(formula);
@@ -108,8 +109,8 @@ function compareRuns(state, result) {
         const both=Number.isFinite(v1)&&Number.isFinite(v2),d=both?v2-v1:null;
         const signed=v=>(v>0?"+":"")+format(v);
         const title=el("th",name+(unit?" ("+unit+")":""));title.scope="row";row.append(title);
-        for(const v of [format(v1),format(v2),both?signed(d)+(unit==="%"?" pp":""):"—",both&&v1!==0?signed(100*d/Math.abs(v1))+"%":"—"]){
-          const td=el("td");td.append(el("bdi",v));row.append(td);
+        for(const v of [format(v1),format(v2),both?signed(d)+(unit==="%"?" pp":""):"—",both&&v1!==0?percent.format(d/Math.abs(v1)):"—"]){
+          const td=el("td"),value=el("bdi",v);value.dir="ltr";td.append(value);row.append(td);
         }body.append(row);
       }
     }

@@ -14,7 +14,7 @@ const groups = Object.fromEntries(Object.entries({
   "راه‌اندازی":"terminal", "حافظه و کش":"layers", "پردازنده و خط لوله":"chip",
   "پردازش موازی":"nodes", "توان و مساحت":"power"
 }).map(([label, glyph]) => [translateUI(label), glyph]));
-const mobile = matchMedia("(max-width:760px)");
+const mobile = matchMedia("(max-width:900px)");
 let info, doc, mode = "form", view = "work", runs = [], activeId = null, viewing = null, seen = null;
 let pending = false, polling = false, historySerial = 0, resultSerial = 0, editorSerial = 0, validationTimer;
 let dataTab = "chart", libraryQuery = {work:"",runs:""};
@@ -86,8 +86,8 @@ function setView(next) {
   $("mobile-nav-label").textContent = models ? translateUI("انتخاب مدل آموزشی") : translateUI("انتخاب اجرای ثبت‌شده");
   $("nav-icon").replaceChildren(icon(models ? "book" : "history"));
   $("nav-search").value = libraryQuery[view];
-  $("nav-search").placeholder = models ? translateUI("جست‌وجوی مدل یا پارامتر") : translateUI("جست‌وجوی اجرا یا وضعیت");
-  $("nav-search").setAttribute("aria-label", $("nav-search").placeholder);
+  $("nav-search").placeholder = models ? translateUI("جست‌وجوی مدل‌ها") : translateUI("جست‌وجوی اجراها");
+  $("nav-search").setAttribute("aria-label", models ? translateUI("جست‌وجوی مدل یا پارامتر") : translateUI("جست‌وجوی اجرا یا وضعیت"));
   clearDrawer(false); library();
 }
 function clearDrawer(restoreFocus = true) {
@@ -195,7 +195,12 @@ function bump(save = true) {
   $("run-label").textContent = pending ? translateUI("در حال ارسال…") : activeId ? translateUI("اجرا در جریان است") : translateUI("اجرای آزمایش");
   const count = Object.keys(doc.sweep).length;
   $("add-axis").disabled = count>=3 || !currentFields().some(k=>!Object.hasOwn(doc.sweep,k) && (k!=="cpu" || processorOptions(current(),doc).length>1));
-  updateArchitecture(); if (save) remember();
+  const checking = mode === "json" && jsonState.pending === true;
+  $("architecture-view").setAttribute("aria-busy", String(checking));
+  $("architecture-view").inert = checking;
+  if (checking && jsonExperiment) processorControls();
+  else updateArchitecture();
+  if (save) remember();
 }
 function renderFields(reset = false) {
   const host = $("fields"), open = new Set(Array.from(host.querySelectorAll("details[open]"), e=>e.dataset.group));
@@ -346,13 +351,16 @@ async function checkJson(serial, announce = false) {
     bump(); return result;
   } catch (e) {
     if (serial !== editorSerial || mode !== "json") return null;
+    jsonExperiment = null;
     jsonState = {count:null,error:e.message}; $("json-box").setAttribute("aria-invalid","true");
     $("json-message").textContent = e.message; bump(); return null;
   }
 }
 function queueValidation() {
   clearTimeout(validationTimer); const serial = ++editorSerial;
-  jsonExperiment=null;jsonState = {count:null,error:""}; $("json-message").textContent = translateUI("در حال بررسی…"); feedback(""); bump();
+  jsonState = {count:null,error:"",pending:true};
+  $("json-box").removeAttribute("aria-invalid");
+  $("json-message").textContent = translateUI("در حال بررسی…"); feedback(""); bump();
   validationTimer = setTimeout(()=>checkJson(serial),300);
 }
 function downloadJson(value, filename) {
@@ -386,10 +394,12 @@ function measurementTable(data, keys, raw, file, lesson) {
   }
   head.append(cols);
   for (const row of data.rows) {
-    const tr = el("tr"), name = el("th"); name.scope = "row";
+    const tr = el("tr"), name = el("th", null, "measurement-case"); name.scope = "row";
     const config = Object.entries(row.settings).map(([k,v])=>info.fields[k].label+" "+settingLabel(k,v,data.experiment)).join(" / ");
     const rowName=row.parameters.processor_name && !Object.hasOwn(row.settings,"cpu") ? " · "+row.parameters.processor_name : "";
-    name.textContent = format(row.case)+rowName+(config ? " · "+config : ""); tr.append(name);
+    name.append(el("span", format(row.case)+rowName, "measurement-case-name"));
+    if (config) name.append(el("span", config, "measurement-case-settings"));
+    tr.append(name);
     for (const k of keys) tr.append(el("td",format(row.metrics[k])));
     if (raw) {
       const td = el("td"), path = "case-"+String(row.case).padStart(3,"0")+"/";
@@ -533,7 +543,11 @@ function tabKeys(list) {
   });
 }
 function paintEngine(engine) {
-  info.engine=engine; $("engine-label").textContent=engine.ready?translateUI("شبیه‌ساز متصل"):translateUI("اتصال شبیه‌ساز");
+  info.engine=engine;
+  const label=engine.ready?translateUI("شبیه‌ساز متصل"):translateUI("اتصال شبیه‌ساز");
+  $("engine-label").textContent=label;
+  $("engine-compact").textContent=engine.ready?translateUI("متصل"):translateUI("اتصال");
+  $("engine").setAttribute("aria-label",label);
   $("engine").classList.toggle("ready",engine.ready);
   $("engine-state").textContent=engine.ready?"gem5 "+engine.version+" · RISC-V":translateUI("مسیر نصب gem5 را مشخص کنید.");
   $("engine-path").textContent=engine.ready?engine.path:"";
@@ -576,7 +590,10 @@ async function init() {
     if(!$("library").classList.contains("expanded"))return;
     if(event.key==="Escape"){event.preventDefault();clearDrawer();return;}
     if(event.key!=="Tab")return;
-    const items=[...$("library").querySelectorAll("button:not(:disabled),input,summary")].filter(n=>n.getClientRects().length);
+    const items=[...$("library").querySelectorAll("button:not(:disabled),input,summary")].filter(node=>{
+      const closed=node.closest("details:not([open])");
+      return (!closed || node===closed.querySelector("summary")) && node.getClientRects().length>0;
+    });
     if(!items.length)return;
     if(event.shiftKey && document.activeElement===items[0]){event.preventDefault();items.at(-1).focus();}
     else if(!event.shiftKey && document.activeElement===items.at(-1)){event.preventDefault();items[0].focus();}
@@ -587,7 +604,12 @@ async function init() {
     const k=currentFields().find(n=>!Object.hasOwn(doc.sweep,n) && (n!=="cpu" || processorOptions(current(),doc).length>1));if(!k)return;
     doc.sweep[k]=[doc.parameters[k]];renderAxes();renderFields();bump();$("axis-key-"+k).focus();
   };
-  $("json-tab").onclick=()=>{if(mode==="json")return;pane("json");$("json-box").value=JSON.stringify(formExperiment(),null,2);queueValidation();};
+  $("json-tab").onclick=()=>{
+    if(mode==="json") return;
+    const experiment=formExperiment();
+    jsonExperiment=formSummary().error ? null : experiment;
+    pane("json"); $("json-box").value=JSON.stringify(experiment,null,2); queueValidation();
+  };
   $("json-box").oninput=queueValidation;
   $("form-tab").onclick=async()=>{
     if(mode==="form")return;clearTimeout(validationTimer);const checked=await checkJson(++editorSerial);

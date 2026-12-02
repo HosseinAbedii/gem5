@@ -5,7 +5,7 @@ import math
 PARTS = {
     "ruby": ("Ruby L1", "کش خصوصی همدوس", "cache"),
     "noc": ("Garnet", "شبکهٔ روی تراشه", "lanes"),
-    "directory": ("Directory", "کنترلر دایرکتوری", "cache"),
+    "directory": ("دایرکتوری", "کنترلر دایرکتوری", "cache"),
     "core": ("CPU", "هستهٔ پردازنده", "chip"), "work": ("Workload", "برنامهٔ مهمان", "work"),
     "l1i": ("L1I", "کش دستور سطح یک", "cache"), "l1d": ("L1D", "کش دادهٔ سطح یک", "cache"),
     "l3": ("L3", "کش مشترک سطح سوم", "cache"),
