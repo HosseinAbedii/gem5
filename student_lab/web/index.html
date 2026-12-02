@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light"><title>آزمایشگاه معماری کامپیوتر | gem5</title>
   <link rel="preload" href="/Shabnam-400.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
+  <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/processors.css"><script defer src="/translations.js"></script><script defer src="/locale.js"></script><script defer src="/comparison.js"></script><script defer src="/processors.js"></script><script defer src="/architecture.js"></script><script defer src="/app.js"></script>
 </head>
 <body>
 <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="i-chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
@@ -42,6 +42,7 @@
     <button id="work-view" type="button" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-sliders"></use></svg> میز آزمایش</button>
     <button id="reports-view" type="button"><svg class="ico" aria-hidden="true"><use href="#i-chart"></use></svg> نتایج اجراها</button>
   </nav>
+  <button id="language-switch" type="button" class="language-switch" lang="en">English</button>
   <button id="engine" class="engine" type="button" aria-haspopup="dialog"><svg class="ico" aria-hidden="true"><use href="#i-plug"></use></svg><span id="engine-label">بررسی اتصال…</span><svg class="ico" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
 </div></header>
 <div class="layout">
@@ -60,8 +61,14 @@
     <div id="workspace" hidden>
       <section class="hero" aria-labelledby="lesson-title">
         <div class="hero-text"><div class="crumb"><svg class="ico" aria-hidden="true"><use href="#i-book"></use></svg><span id="crumb"></span></div>
-          <h1 id="lesson-title" tabindex="-1"></h1><p id="question"></p></div>
-        <figure class="scheme"><figcaption><svg class="ico" aria-hidden="true"><use href="#i-nodes"></use></svg><span>نمای مدل</span></figcaption><div class="diagram" id="diagram"></div></figure>
+          <h1 id="lesson-title" tabindex="-1"></h1><p id="question"></p>
+          <div class="processor-settings" id="cpu-controls" aria-label="انتخاب مدل پردازنده"></div></div>
+        <figure class="scheme" id="architecture-view" tabindex="-1" aria-labelledby="map-title">
+          <figcaption class="map-heading"><span id="map-title"><svg class="ico" aria-hidden="true"><use href="#i-nodes"></use></svg> نقشهٔ معماری</span><span class="map-kind">پیش‌نمایش تنظیمات</span></figcaption>
+          <div class="map-select-row"><label class="map-case" id="map-case-label" hidden>حالت روی نقشه <select id="map-case"></select></label><button type="button" class="tune-cpu" id="tune-cpu" hidden>تنظیم همین پردازنده</button></div>
+          <div id="diagram" class="circuit"></div>
+          <div id="map-caption" class="map-caption" role="status" aria-atomic="true"></div><div id="map-walk"></div>
+        </figure>
       </section>
       <section class="panel setup" aria-labelledby="setup-title">
         <div class="panel-heading"><h2 id="setup-title"><svg class="ico" aria-hidden="true"><use href="#i-sliders"></use></svg> تنظیم آزمایش</h2>
@@ -81,7 +88,7 @@
             <input type="file" id="json-file" accept=".json,application/json" hidden></div>
           <div id="feedback" role="status" tabindex="-1" hidden></div>
         </div>
-        <div class="run-bar"><div class="run-summary"><span class="run-icon"><svg class="ico" aria-hidden="true"><use href="#i-layers"></use></svg></span><div><strong id="count"></strong><small id="run-hint"></small></div></div>
+        <div class="run-bar"><div class="run-summary"><span class="run-icon"><svg class="ico" aria-hidden="true"><use href="#i-layers"></use></svg></span><div><strong id="count"></strong><small id="run-hint"></small><button type="button" class="map-shortcut" id="view-edit-map">دیدن محل تغییر روی نقشه</button></div></div>
           <button class="primary" id="run"><svg class="ico" aria-hidden="true"><use href="#i-play"></use></svg><span id="run-label">اجرای آزمایش</span></button></div>
       </section>
     </div>
@@ -92,6 +99,32 @@
     </section>
   </main>
 </div>
+<dialog id="processor-dialog" class="processor-dialog" aria-labelledby="processor-title">
+  <div class="dialog-head"><h2 id="processor-title"><svg class="ico" aria-hidden="true"><use href="#i-chip"></use></svg> ساخت پردازنده</h2>
+    <button class="icon" type="button" id="processor-close" aria-label="بستن پنجرهٔ پردازنده"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
+  <div class="processor-body">
+    <div class="processor-tools"><label for="profile-source">شروع از یک مدل</label><select id="profile-source"></select>
+      <button type="button" class="soft" id="profile-import">ورود JSON</button><button type="button" class="soft" id="profile-export">دریافت JSON</button>
+      <input type="file" id="profile-file" accept=".json,application/json" hidden></div>
+    <p id="processor-message" class="processor-message" role="status" aria-live="polite"></p>
+    <form id="processor-form" hidden>
+      <div class="profile-identity"><label>نام پردازنده<input id="profile-name" required maxlength="48" autocomplete="off" placeholder="مثلاً O3 با صدور دو دستور"></label>
+        <label>کلاس در gem5 متصل<select id="profile-class" dir="ltr" required></select></label></div>
+      <div id="profile-architecture" class="profile-architecture"></div>
+      <fieldset><legend>تنظیمات پردازنده</legend><p class="hint">گزینه‌های تیک‌خورده در مدل ذخیره می‌شوند. مقدار بقیه از آزمایش گرفته می‌شود.</p><div class="profile-knobs" id="profile-knobs"></div></fieldset>
+      <details class="profile-advanced" id="native-section"><summary>پارامترهای اختصاصی کلاس gem5</summary>
+        <p>با خالی گذاشتن هر فیلد، مقدار خودِ کلاس استفاده می‌شود.</p><div class="profile-knobs" id="profile-native"></div></details>
+      <fieldset><legend>شمارنده‌های هستهٔ صفر در گزارش</legend>
+        <div id="profile-suggested" class="profile-stats"></div>
+        <details id="profile-recorded" class="profile-advanced"><summary>انتخاب از آمار واقعی آخرین اجرای این کلاس</summary>
+          <p id="recorded-status" role="status"></p><label for="recorded-query" id="recorded-label" hidden>جست‌وجو در نام شمارنده‌ها</label>
+          <input type="search" dir="ltr" id="recorded-query" placeholder="مثلاً fetch یا rename" hidden><div id="recorded-options" class="recorded-options"></div></details>
+        <label class="profile-other">نام شمارنده‌های دیگر در stats.txt<input id="profile-counters" dir="ltr" autocomplete="off" spellcheck="false" placeholder="rename.IQFullEvents, numCycles"></label>
+        <p class="hint">تا چهار شمارنده انتخاب کنید. نام را بعد از پیشوند هسته وارد کنید. مقدار از بازهٔ آماری همین آزمایش خوانده می‌شود.</p></fieldset>
+      <div class="profile-actions"><small id="profile-save-hint"></small><button class="primary" type="submit" id="profile-save">ذخیره و انتخاب پردازنده</button></div>
+    </form>
+  </div>
+</dialog>
 <dialog id="engine-detail" class="engine-dialog" aria-labelledby="engine-title">
   <div class="dialog-head"><h2 id="engine-title"><svg class="ico" aria-hidden="true"><use href="#i-plug"></use></svg> اتصال به gem5</h2><button class="icon" id="close-engine" aria-label="بستن تنظیمات اتصال"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
   <div class="dialog-content"><p id="engine-state"></p><code id="engine-path" dir="ltr"></code>

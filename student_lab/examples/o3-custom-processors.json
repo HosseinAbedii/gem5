@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "lesson": "cpu",
+  "parameters": {
+    "cpu": "user_o3_two",
+    "data_kib": 8,
+    "passes": 1,
+    "pattern": "sequential"
+  },
+  "sweep": {
+    "cpu": [
+      "user_o3_two",
+      "user_o3_eight"
+    ]
+  },
+  "processors": {
+    "user_o3_two": {
+      "version": 1,
+      "name": "O3 با نهایی‌سازی ۲",
+      "family": "o3",
+      "simobject": "RiscvO3CPU",
+      "config_type": "BaseO3CPU",
+      "parameters": {
+        "clock_mhz": 1000,
+        "commit_width": 2
+      },
+      "native": {
+        "fetchWidth": 4
+      },
+      "counters": [
+        "numCycles",
+        "commit.numCommittedDist::samples",
+        "commit.branchMispredicts"
+      ]
+    },
+    "user_o3_eight": {
+      "version": 1,
+      "name": "O3 با نهایی‌سازی ۸",
+      "family": "o3",
+      "simobject": "RiscvO3CPU",
+      "config_type": "BaseO3CPU",
+      "parameters": {
+        "clock_mhz": 1000,
+        "commit_width": 8
+      },
+      "native": {
+        "fetchWidth": 4
+      },
+      "counters": [
+        "numCycles",
+        "commit.numCommittedDist::samples",
+        "commit.branchMispredicts"
+      ]
+    }
+  }
+}

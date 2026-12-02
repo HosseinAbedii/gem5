@@ -37,10 +37,10 @@ def install(kit):
                     for member in archive.infolist():
                         root, sep, relative = member.filename.partition("/")
                         if root != "gem5-student-lab" or not sep or not relative:
-                            raise ValueError("ساختار بسته معتبر نیست")
+                            raise ValueError("Invalid package structure / ساختار بسته معتبر نیست")
                         destination = (stage / relative).resolve()
                         if not destination.is_relative_to(stage) or stat.S_ISLNK(member.external_attr >> 16):
-                            raise ValueError("مسیر داخل بسته معتبر نیست")
+                            raise ValueError("Invalid package path / مسیر داخل بسته معتبر نیست")
                         if member.is_dir():
                             destination.mkdir(parents=True, exist_ok=True)
                             continue
@@ -50,7 +50,7 @@ def install(kit):
                         if relative == "start-lab.sh" or relative.startswith("bin/"):
                             destination.chmod(0o755)
                 if not (stage/"setup_lab.py").is_file() or not (stage/"kit.json").is_file():
-                    raise ValueError("بستهٔ نصب ناقص است")
+                    raise ValueError("Incomplete installation package / بستهٔ نصب ناقص است")
                 stage.rename(release)
     return release
 

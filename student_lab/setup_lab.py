@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Student setup wizard, shared by the Windows installer and Linux launcher."""
+from i18n import language, LANGUAGES, set_language, tr
 import argparse
 import fcntl
 import hashlib
@@ -39,7 +40,7 @@ def read_record(path):
 def fingerprint(engine):
     info = Path(engine["path"]).stat()
     app = hashlib.sha256()
-    for path in sorted([*ROOT.glob("*.py"), *ROOT.glob("bin/*"), *ROOT.glob("web/*"), *ROOT.glob("assets/*"),
+    for path in sorted([*ROOT.glob("*.py"), *ROOT.glob("bin/*"), *ROOT.glob("web/*"), *ROOT.glob("assets/**/*"),
                         *ROOT.glob("course/*.py")]):
         if path.is_file():
             app.update(str(path.relative_to(ROOT)).encode())
@@ -51,14 +52,14 @@ def check_output(directory, key):
     result = load(directory/"result.json")
     metrics = result["rows"][0]["metrics"]
     if result["experiment"]["lesson"] != key or metrics["instructions"] <= 0 or metrics["cycles"] <= 0:
-        raise ValueError("خروجی شبیه‌سازی معتبر نیست.")
+        raise ValueError(tr("خروجی شبیه‌سازی معتبر نیست."))
     if (key == "cache" and metrics["l1d_misses"] <= 0) or (key == "commit" and metrics["ipc"] <= 0):
-        raise ValueError("شاخص مورد انتظار تست ثبت نشد.")
+        raise ValueError(tr("شاخص مورد انتظار تست ثبت نشد."))
     with (directory/"report.pdf").open("rb") as pdf:
         if pdf.read(5) != b"%PDF-":
-            raise ValueError("گزارش PDF ساخته نشد.")
+            raise ValueError(tr("گزارش PDF ساخته نشد."))
     if not any(directory.glob("chart-*.svg")) or not (directory/"case-001/stats.txt").stat().st_size:
-        raise ValueError("نمودار یا آمار خام ساخته نشد.")
+        raise ValueError(tr("نمودار یا آمار خام ساخته نشد."))
     return {"lesson": key, "run": directory.name, "instructions": metrics["instructions"], "cycles": metrics["cycles"]}
 
 
@@ -70,14 +71,14 @@ def validate(home, engine, identity, force, announce):
             checks = old["checks"]
             if len(checks) == len(CHECKS) and all(check_output(home/"checks"/item["run"], key) == item
                     for (key, _), item in zip(CHECKS, checks)):
-                announce("checked", "این نصب قبلاً هر سه تست را گذرانده است", "نسخهٔ موتور، بسته و خروجی تست‌ها دوباره بررسی شد.")
+                announce("checked", tr("این نصب قبلاً هر سه تست را گذرانده است"), tr("نسخهٔ موتور، بسته و خروجی تست‌ها دوباره بررسی شد."))
                 return
         except (OSError, ValueError, KeyError, TypeError, IndexError):
             pass
     receipt.unlink(missing_ok=True)
     evidence = []
     for i, (key, label) in enumerate(CHECKS, 1):
-        announce("test", label, f"تست {i} از {len(CHECKS)}", i)
+        announce("test", tr(label), tr("تست {0} از {1}").format(i, len(CHECKS)), i)
         doc = dict(LESSONS[key]["template"], sweep={})
         if key == "cache":
             doc["parameters"] = dict(doc["parameters"], data_kib=64, passes=1, l1d_kib=8, prefetch="none")
@@ -86,9 +87,9 @@ def validate(home, engine, identity, force, announce):
         run = new_run(home/"checks", doc, engine)
         status = run_experiment(run)
         if status["status"] != "complete":
-            raise RuntimeError(label + " — " + status["message"] + "\n" + str(run[0]))
+            raise RuntimeError(tr(label) + " — " + status["message"] + "\n" + str(run[0]))
         evidence.append(check_output(run[0], key))
-        announce("passed", label, "خروجی برنامه، آمار، نمودار و PDF تأیید شد.", i)
+        announce("passed", tr(label), tr("خروجی برنامه، آمار، نمودار و PDF تأیید شد."), i)
     dump(receipt, dict(fingerprint=identity, checks=evidence, checked_at=int(time.time())))
 
 
@@ -133,7 +134,7 @@ def launch(home, engine, identity, new_port=False):
                     dump(active, record)
                     return record
                 time.sleep(0.1)
-            raise RuntimeError("سرور آزمایشگاه پاسخ نداد. گزارش اجرا در " + str(log_path))
+            raise RuntimeError(tr("سرور آزمایشگاه پاسخ نداد. گزارش اجرا در ") + str(log_path))
         except BaseException:
             if process.poll() is None:
                 process.terminate()
@@ -152,7 +153,7 @@ def linux_shortcut(home):
         path = path.replace(ch, '\\' + ch)
     path = path.replace('\\', '\\\\').replace('%', '%%')
     contents = ('[Desktop Entry]\nType=Application\nName=gem5 Classroom\nName[fa]=آزمایشگاه gem5\n'
-                'Comment=آزمایشگاه معماری کامپیوتر\nTerminal=true\nCategories=Education;Science;\n'
+                'Comment=Computer architecture lab\nComment[fa]=آزمایشگاه معماری کامپیوتر\nTerminal=true\nCategories=Education;Science;\n'
                 'Exec=/bin/sh "' + path + '"\nIcon=applications-science\n')
     entry = apps/"gem5-classroom.desktop"
     tmp = entry.with_suffix(".tmp")
@@ -169,7 +170,9 @@ def main():
     parser.add_argument("--no-browser", action="store_true", help="Print the local address")
     parser.add_argument("--check-only", action="store_true", help="Verify setup without starting a server")
     parser.add_argument("--gem5", help="Use this existing gem5 executable")
+    parser.add_argument("--lang", choices=LANGUAGES, default=os.environ.get("GEM5_LAB_LANG", "fa"))
     args = parser.parse_args()
+    set_language(args.lang)
     def announce(step, title, detail="", number=0, instance=None):
         if args.events:
             print("@gem5 " + json.dumps(dict(step=step, title=title, detail=detail, number=number, instance=instance)), flush=True)
@@ -182,7 +185,7 @@ def main():
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                announce("wait", "یک راه‌اندازی دیگر در حال اجراست", "پس از پایان آن، همین نصب بررسی می‌شود.")
+                announce("wait", tr("یک راه‌اندازی دیگر در حال اجراست"), tr("پس از پایان آن، همین نصب بررسی می‌شود."))
                 fcntl.flock(lock, fcntl.LOCK_EX)
             selection = args.gem5
             while True:
@@ -190,10 +193,10 @@ def main():
                     engine = ensure_engine(home, selection, args.windows_host, announce)
                     break
                 except NeedEngine as exc:
-                    announce("engine", "مسیر نصب gem5 لازم است", str(exc))
+                    announce("engine", tr("مسیر نصب gem5 لازم است"), str(exc))
                     if args.windows_host or not sys.stdin.isatty():
                         return 44
-                    selection = input("مسیر کامل gem5 در لینوکس (Enter برای خروج): ").strip()
+                    selection = input(tr("مسیر کامل gem5 در لینوکس (Enter برای خروج): ")).strip()
                     if not selection:
                         return 44
             identity = fingerprint(engine)
@@ -203,29 +206,30 @@ def main():
                 managed = Path(engine["path"]).is_relative_to(home)
                 if selection or os.environ.get("GEM5_BIN") or managed or not (ASSETS/"manifest.json").exists():
                     raise
-                announce("install", "تست نسخهٔ موجود ناموفق بود. نصب نسخهٔ دوره آغاز شد", str(err))
+                announce("install", tr("تست نسخهٔ موجود ناموفق بود. نصب نسخهٔ دوره آغاز شد"), str(err))
                 engine = install_engine(home, args.windows_host, announce)
                 identity = fingerprint(engine)
                 validate(home, engine, identity, True, announce)
             dump(home/"engine-location.json", {"path": engine["path"], "version": engine["version"]})
             if args.check_only:
-                announce("verified", "هر سه تست نصب تأیید شد", str(home/"verified.json"))
+                announce("verified", tr("هر سه تست نصب تأیید شد"), str(home/"verified.json"))
                 return 0
-            announce("launch", "اتصال به آزمایشگاه محلی")
+            announce("launch", tr("اتصال به آزمایشگاه محلی"))
             server = launch(home, engine, identity, args.new_port)
             if not args.windows_host:
                 try:
                     linux_shortcut(home)
                 except OSError as exc:
-                    announce("note", "ثبت میانبر ممکن نشد", str(exc))
-            announce("ready", "آزمایشگاه آماده است", server["url"], instance=server["instance"])
+                    announce("note", tr("ثبت میانبر ممکن نشد"), str(exc))
+            public_url = server["url"] + ("?lang=en" if language() == "en" else "?lang=fa")
+            announce("ready", tr("آزمایشگاه آماده است"), server["url"] if args.windows_host else public_url, instance=server["instance"])
         if not args.no_browser and not args.windows_host:
-            open_page(server["url"])
+            open_page(public_url)
         return 0
     except HostPackages as needed:
         return needed.code
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-        announce("error", "راه‌اندازی کامل نشد", str(exc))
+        announce("error", tr("راه‌اندازی کامل نشد"), str(exc))
         return 1
 
 

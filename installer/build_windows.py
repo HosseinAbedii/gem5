@@ -33,12 +33,13 @@ def build():
             args = [str(compiler), "/nologo", "/target:winexe", "/platform:anycpu", "/optimize+", "/codepage:65001",
                     "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll", "/r:System.Web.Extensions.dll",
                     "/r:Microsoft.CSharp.dll", "/out:"+win_path(executable), "/resource:"+win_path(run)+",kit.run",
-                    "/resource:"+win_path(checksum)+",kit.sha256"]
+                    "/resource:"+win_path(checksum)+",kit.sha256",
+                    "/resource:"+win_path(ROOT/"student_lab/assets/i18n/en.json")+",en.json"]
             if connect:
                 marker = stage/"connect.only"
                 marker.write_text("connect", encoding="ascii")
                 args.append("/resource:"+win_path(marker)+",connect.only")
-            args += [win_path(ROOT/"installer"/name) for name in ("WindowsHost.cs", "Wizard.cs")]
+            args += [win_path(ROOT/"installer"/name) for name in ("Language.cs", "WindowsHost.cs", "Wizard.cs")]
             subprocess.run(args, check=True)
             executable.replace(OUT/exe_name)
             print(OUT/exe_name, flush=True)

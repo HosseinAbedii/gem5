@@ -1,16 +1,19 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const number = new Intl.NumberFormat("fa-IR", {maximumFractionDigits: 6});
+const number = new Intl.NumberFormat(numberLocale, {maximumFractionDigits: 6});
 const format = value => value == null ? "—" : number.format(value);
-const shortNumber = new Intl.NumberFormat("fa-IR",{maximumSignificantDigits:4});
+const shortNumber = new Intl.NumberFormat(numberLocale,{maximumSignificantDigits:4});
 const compactValue = value => value == null || Number.isInteger(value) ? format(value) : shortNumber.format(value);
 const digits = value => String(value).replace(/[۰-۹]/g, c => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)))
   .replace(/[٠-٩]/g, c => String("٠١٢٣٤٥٦٧٨٩".indexOf(c))).replace(/٫/g, ".");
 const searchable = value => digits(value).toLowerCase().replace(/ي/g,"ی").replace(/ك/g,"ک").replace(/[\u064B-\u065F\u200C\s_-]/g,"");
 const copy = value => JSON.parse(JSON.stringify(value));
-const titles = {queued:"در صف", running:"در حال اجرا", complete:"تکمیل شد", failed:"خطا", cancelled:"متوقف شد", interrupted:"ناتمام"};
+const titles = {queued:translateUI("در صف"), running:translateUI("در حال اجرا"), complete:translateUI("تکمیل شد"), failed:translateUI("خطا"), cancelled:translateUI("متوقف شد"), interrupted:translateUI("ناتمام")};
 const live = status => status === "running" || status === "queued";
-const groups = {"راه‌اندازی":"terminal","حافظه و کش":"layers","پردازنده و خط لوله":"chip","پردازش موازی":"nodes","توان و مساحت":"power"};
+const groups = Object.fromEntries(Object.entries({
+  "راه‌اندازی":"terminal", "حافظه و کش":"layers", "پردازنده و خط لوله":"chip",
+  "پردازش موازی":"nodes", "توان و مساحت":"power"
+}).map(([label, glyph]) => [translateUI(label), glyph]));
 const mobile = matchMedia("(max-width:760px)");
 let info, doc, mode = "form", view = "work", runs = [], activeId = null, viewing = null, seen = null;
 let pending = false, polling = false, historySerial = 0, resultSerial = 0, editorSerial = 0, validationTimer;
@@ -35,15 +38,15 @@ function button(title, fn, cls, glyph) {
   if (glyph) b.prepend(icon(glyph)); b.addEventListener("click", fn); return b;
 }
 function link(title, href, cls, glyph) {
-  const a = el("a", title, cls); a.href = href; if (glyph) a.prepend(icon(glyph)); return a;
+  const a = el("a", title, cls); a.href = localizedURL(href); if (glyph) a.prepend(icon(glyph)); return a;
 }
 async function request(path, data) {
   const options = data === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)};
   let response;
-  try { response = await fetch(path, options); }
-  catch { throw Error("ارتباط با آزمایشگاه قطع شده است. اتصال را بررسی کنید و دوباره تلاش کنید."); }
+  try { response = await fetch(localizedURL(path), options); }
+  catch { throw Error(translateUI("ارتباط با آزمایشگاه قطع شده است. اتصال را بررسی کنید و دوباره تلاش کنید.")); }
   const out = await response.json();
-  if (!response.ok) throw Error(out.error || "درخواست انجام نشد.");
+  if (!response.ok) throw Error(out.error || translateUI("درخواست انجام نشد."));
   return out;
 }
 function feedback(message, ok = false) {
@@ -79,11 +82,11 @@ function setView(next) {
   currentNav("work-view", view === "work"); currentNav("reports-view", view === "runs");
   $("course").hidden = view !== "work"; $("history").hidden = view !== "runs"; $("refresh").hidden = view !== "runs";
   const models = view === "work";
-  $("nav-title").textContent = models ? "کتابخانهٔ مدل‌ها" : "تاریخچهٔ اجراها";
-  $("mobile-nav-label").textContent = models ? "انتخاب مدل آموزشی" : "انتخاب اجرای ثبت‌شده";
+  $("nav-title").textContent = models ? translateUI("کتابخانهٔ مدل‌ها") : translateUI("تاریخچهٔ اجراها");
+  $("mobile-nav-label").textContent = models ? translateUI("انتخاب مدل آموزشی") : translateUI("انتخاب اجرای ثبت‌شده");
   $("nav-icon").replaceChildren(icon(models ? "book" : "history"));
   $("nav-search").value = libraryQuery[view];
-  $("nav-search").placeholder = models ? "جست‌وجوی مدل یا پارامتر" : "جست‌وجوی اجرا یا وضعیت";
+  $("nav-search").placeholder = models ? translateUI("جست‌وجوی مدل یا پارامتر") : translateUI("جست‌وجوی اجرا یا وضعیت");
   $("nav-search").setAttribute("aria-label", $("nav-search").placeholder);
   clearDrawer(false); library();
 }
@@ -108,8 +111,8 @@ function library() {
   if (view === "runs") {
     const host = $("history"); host.replaceChildren();
     const matches = runs.filter(r => searchable([info.lessons[r.lesson]?.title,r.lesson,titles[r.status],stamp(r.created)].join(" ")).includes(q));
-    $("nav-count").textContent = format(matches.length) + " اجرای ثبت‌شده";
-    if (!matches.length) host.append(el("p",q ? "اجرایی با این جست‌وجو پیدا نشد." : "هنوز اجرایی ثبت نشده است.","empty"));
+    $("nav-count").textContent = format(matches.length) + translateUI(" اجرای ثبت‌شده");
+    if (!matches.length) host.append(el("p",q ? translateUI("اجرایی با این جست‌وجو پیدا نشد.") : translateUI("هنوز اجرایی ثبت نشده است."),"empty"));
     for (const r of matches) {
       const b = button(info.lessons[r.lesson]?.title || r.lesson, () => openRun(r.id,true), "history-item" + (r.id === viewing ? " current":""));
       const meta = el("span",null,"history-meta"); meta.append(el("span",stamp(r.created)),statusTag(r.status));
@@ -125,8 +128,8 @@ function library() {
     if (!sections.has(m.group)) sections.set(m.group,[]);
     sections.get(m.group).push([id,m]); hits++;
   }
-  $("nav-count").textContent = format(hits) + (query ? " مدل پیدا شد" : " مدل آموزشی");
-  if (!hits) host.append(el("p","مدلی با این واژه پیدا نشد.","empty"),button("پاک کردن جست‌وجو",()=>{libraryQuery.work="";$("nav-search").value="";library();$("nav-search").focus();},"text-btn"));
+  $("nav-count").textContent = format(hits) + (query ? translateUI(" مدل پیدا شد") : translateUI(" مدل آموزشی"));
+  if (!hits) host.append(el("p",translateUI("مدلی با این واژه پیدا نشد."),"empty"),button(translateUI("پاک کردن جست‌وجو"),()=>{libraryQuery.work="";$("nav-search").value="";library();$("nav-search").focus();},"text-btn"));
   for (const [group, items] of sections) {
     const details = el("details"); details.dataset.group = group;
     details.open = Boolean(q) || (expandedGroups.get(group) ?? (group === current().group));
@@ -144,68 +147,21 @@ function statusTag(status) {
   const tag = el("span",titles[status] || status,"status-tag "+status);
   tag.prepend(icon(status === "complete" ? "check" : live(status) ? "clock" : "alert")); return tag;
 }
-function stamp(iso) {return new Date(iso).toLocaleString("fa-IR",{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});}
-function drawModel() {
-  const model = current();
-  const values = key => doc.sweep[key] || [doc.parameters[key] ?? model.base[key] ?? info.fields[key]?.default];
-  function value(key, unit = "") {
-    const nums = values(key);
-    if (!nums.length || nums.some(v=>v == null || typeof v === "number" && !Number.isFinite(v))) return "—";
-    return nums.slice(0,3).join(" / ") + (nums.length > 3 ? " …" : "") + unit;
-  }
-  const clock = ["CPU",value("clock_mhz"," MHz")];
-  const l1 = ["L1D",value("l1d_kib"," KiB")], l2 = ["L2",value("l2_kib"," KiB")], dram = ["DDR3","1600"];
-  const cpu = ["O3","core"], commit = ["Commit",value("commit_width")], issue = ["Issue",value("issue_width")];
-  const diagrams = {
-    hello:[["RISC-V","ELF"],clock,["DDR3","256 MiB"]],
-    iq:[["Dispatch",""],["IQ",value("iq")],issue],
-    lq:[cpu,["LQ",value("lq")],l1],
-    rob:[["Rename",""],["ROB",value("rob")],commit],
-    branch:[["Predictor",value("predictor")],["Fetch",""],["Decode",""]],
-    issue:[["Fetch",""],["Decode",""],issue,commit],
-    commit:[["Fetch",""],["Decode",""],issue,commit],
-    minor_pipeline:[["Fetch1",""],["Fetch2",""],["Decode",value("minor_width")],["Execute",value("decode_delay"," cyc")]],
-    processes:[["CPU",value("cores"," cores")],["L1","private"],["L2","shared"],dram],
-    threads:[["CPU",value("cores"," cores")],["L1","private"],["L2","shared"],dram],
-    parallel_roi:[["O3",value("cores"," cores")],["L1","private"],["L2",value("shared_kib"," KiB")],dram],
-    mshr:[clock,["L1D","MSHR "+value("mshrs")],l2,dram],
-    replacement:[clock,["L1D",value("replacement")],l2,dram],
-    banks:[clock,l1,["L2",value("banks"," banks")],dram],
-    cache_timing:[clock,["L1D",value("access")],l2,dram],
-    prefetch:[["Prefetch",value("prefetch")],["L1I / D",""],l2,dram],
-    cacti:[clock,["L1D",value("modeled_kib"," KiB")],["CACTI","32 nm"]],
-    energy:[commit,["L2","shared"],["DDR3","DRAMPower"]]
-  };
-  const names = {timing:"Timing",minor:"Minor",o3:"O3"};
-  const compare = doc.lesson === "cpu";
-  const nodes = compare ? values("cpu").map(v=>[names[v] || v,"CPU"]) : diagrams[doc.lesson] || [clock,l1,l2,dram];
-  const target = {hello:"CPU",iq:"IQ",lq:"LQ",rob:"ROB",branch:"Predictor",issue:"Issue",commit:"Commit",minor_pipeline:"Execute",
-    processes:"CPU",threads:"CPU",parallel_roi:"L2",mshr:"L1D",replacement:"L1D",banks:"L2",cache_timing:"L1D",prefetch:"Prefetch",
-    cacti:"L1D",energy:"Commit",cache:"L1D",memory_total:"L1D",area:"L1D"}[doc.lesson];
-  const diagram=$("diagram"); diagram.replaceChildren();diagram.classList.toggle("alternatives",compare);
-  const caption=document.querySelector(".scheme figcaption span");caption.textContent=compare?"مدل‌های مورد مقایسه":"نمای مدل";
-  nodes.forEach(([name,detail],i)=>{
-    if(i && !compare) diagram.append(el("span","","wire"));
-    const stage=el("span",name,"stage"+(name===target?" active":""));
-    if(detail){stage.title=detail;stage.append(el("small",detail));}
-    diagram.append(stage);
-  });
-}
-
-
+function stamp(iso) {return new Date(iso).toLocaleString(numberLocale,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});}
 function valueError(k, value) {
   const f = info.fields[k];
-  if (f.options) return Object.hasOwn(f.options,String(value)) ? "" : "یکی از گزینه‌ها را انتخاب کنید.";
-  if (!Number.isFinite(value)) return "یک مقدار عددی وارد کنید.";
-  if (k !== "cell_um2" && !Number.isInteger(value)) return "یک عدد صحیح وارد کنید.";
-  if (value < f.min || value > f.max) return "مقدار باید بین " + format(f.min) + " و " + format(f.max) + " باشد.";
+  if(k==="cpu" && profileFor(value,doc))return "";
+  if (f.options) return Object.hasOwn(f.options,String(value)) ? "" : translateUI("یکی از گزینه‌ها را انتخاب کنید.");
+  if (!Number.isFinite(value)) return translateUI("یک مقدار عددی وارد کنید.");
+  if (k !== "cell_um2" && !Number.isInteger(value)) return translateUI("یک عدد صحیح وارد کنید.");
+  if (value < f.min || value > f.max) return translateUI("مقدار باید بین ") + format(f.min) + translateUI(" و ") + format(f.max) + translateUI(" باشد.");
   return "";
 }
 function axisError(k, values) {
-  if (!values.length) return "دست‌کم یک مقدار برای مقایسه وارد کنید.";
+  if (!values.length) return translateUI("دست‌کم یک مقدار برای مقایسه وارد کنید.");
   const invalid = values.map(v=>valueError(k,v)).find(Boolean);
   if (invalid) return invalid;
-  return new Set(values).size !== values.length ? "مقدار تکراری را حذف کنید." : "";
+  return new Set(values).size !== values.length ? translateUI("مقدار تکراری را حذف کنید.") : "";
 }
 function mark(control, errorBox, message) {
   control.setAttribute("aria-invalid",String(Boolean(message)));
@@ -213,9 +169,9 @@ function mark(control, errorBox, message) {
 }
 function formSummary() {
   let total = 1, error = "";
-  for (const [k,v] of Object.entries(doc.parameters)) error ||= valueError(k,v);
+  for (const [k,v] of Object.entries(formExperiment().parameters)) error ||= valueError(k,v);
   for (const [k,values] of Object.entries(doc.sweep)) { total *= values.length; error ||= axisError(k,values); }
-  if (total > 72) error = "حداکثر ۷۲ حالت در هر آزمایش مجاز است.";
+  if (total > 72) error = translateUI("حداکثر ۷۲ حالت در هر آزمایش مجاز است.");
   return {total,error};
 }
 let jsonState = {count:null,error:""};
@@ -223,21 +179,21 @@ function bump(save = true) {
   if (!doc) return;
   const summary = mode === "form" ? formSummary() : {total:jsonState.count,error:jsonState.error};
   const known = summary.total != null && !summary.error;
-  $("count").textContent = known ? format(summary.total)+" حالت برای اجرا" : summary.error ? "تنظیمات نیاز به اصلاح دارد" : "در حال بررسی JSON…";
-  $("run-hint").textContent = !info.engine.ready ? "اتصال شبیه‌ساز را از بالای صفحه تنظیم کنید." : activeId ? "یک آزمایش در حال اجراست." :
-    summary.error || (doc.lesson === "energy" ? "دو اجرای gem5 برای هر حالت انرژی" : "اجرا روی همین رایانه");
+  $("count").textContent = known ? format(summary.total)+translateUI(" حالت برای اجرا") : summary.error ? translateUI("تنظیمات نیاز به اصلاح دارد") : translateUI("در حال بررسی JSON…");
+  $("run-hint").textContent = !info.engine.ready ? translateUI("اتصال شبیه‌ساز را از بالای صفحه تنظیم کنید.") : activeId ? translateUI("یک آزمایش در حال اجراست.") :
+    summary.error || (doc.lesson === "energy" ? translateUI("دو اجرای gem5 برای هر حالت انرژی") : translateUI("اجرا روی همین رایانه"));
   $("run").disabled = pending || Boolean(activeId) || !info.engine.ready || !known;
-  $("run-label").textContent = pending ? "در حال ارسال…" : activeId ? "اجرا در جریان است" : "اجرای آزمایش";
+  $("run-label").textContent = pending ? translateUI("در حال ارسال…") : activeId ? translateUI("اجرا در جریان است") : translateUI("اجرای آزمایش");
   const count = Object.keys(doc.sweep).length;
-  $("add-axis").disabled = count >= 3 || count >= current().fields.length;
-  drawModel(); if (save) remember();
+  $("add-axis").disabled = count>=3 || !currentFields().some(k=>!Object.hasOwn(doc.sweep,k) && (k!=="cpu" || processorOptions(current(),doc).length>1));
+  updateArchitecture(); if (save) remember();
 }
 function renderFields(reset = false) {
   const host = $("fields"), open = new Set(Array.from(host.querySelectorAll("details[open]"), e=>e.dataset.group));
   const rendered = host.children.length > 0;
-  const order = ["خط لولهٔ Minor","خط لولهٔ O3","مدل مساحت","کش و حافظه","پردازنده","بار کاری"];
+  const order = [translateUI("خط لولهٔ Minor"),translateUI("خط لولهٔ O3"),translateUI("مدل مساحت"),translateUI("کش و حافظه"),translateUI("پردازنده"),translateUI("بار کاری")];
   const buckets = new Map();
-  for (const k of current().fields) {
+  for (const k of currentFields().filter(key=>key!=="cpu")) {
     const group = info.fields[k].group;
     if (!buckets.has(group)) buckets.set(group,[]); buckets.get(group).push(k);
   }
@@ -245,19 +201,28 @@ function renderFields(reset = false) {
   const keys = [...buckets.keys()].sort((a,b)=>order.indexOf(a)-order.indexOf(b));
   keys.forEach((g,index)=>{
     const det = el("details"); det.dataset.group = g; det.open = reset || !rendered ? index === 0 : open.has(g);
-    const summary = el("summary"); summary.append(icon(g.includes("کش")?"layers":g.includes("خط") || g === "پردازنده"?"chip":"sliders"),el("span",g),icon("chevron","fold"));
+    const summary = el("summary"); summary.append(icon(g.includes(translateUI("کش"))?"layers":g.includes(translateUI("خط")) || g === translateUI("پردازنده")?"chip":"sliders"),el("span",g),icon("chevron","fold"));
     const grid = el("div",null,"field-grid"); det.append(summary,grid);
     for (const k of buckets.get(g)) {
       const f = info.fields[k], label = el("label"), title = el("span",f.label,"field-title");
       if (f.unit) { const u = el("bdi",f.unit,"unit"); u.dir = "ltr"; title.append(u); }
       let input;
-      if (f.options) input = selectField(f,doc.parameters[k]);
+      const presets=profileFields(doc), values=presets.map(p=>p[k] ?? doc.parameters[k]);
+      const allPinned=presets.length>0 && presets.every(p=>Object.hasOwn(p,k));
+      const shown=allPinned ? values[0] : doc.parameters[k];
+      if (f.options) input = selectField(f,shown);
       else {
         input = el("input"); input.type = "text"; input.inputMode = k === "cell_um2" ? "decimal":"numeric";
-        input.dir = "ltr"; input.value = doc.parameters[k] ?? "";
+        input.dir = "ltr"; input.value = shown ?? "";
       }
+      label.dataset.field = k;
       input.id = "field-"+k; label.htmlFor = input.id; input.disabled = Object.hasOwn(doc.sweep,k);
-      if (input.disabled) title.append(el("small","در مقایسه","swept"));
+      if (input.disabled) title.append(el("small",translateUI("در مقایسه"),"swept"));
+      else if(allPinned) {
+        input.disabled=true;const different=new Set(values).size>1;
+        if(different){if(f.options)input.add(new Option(translateUI("طبق هر پردازنده"),"",true,true));else {input.value="";input.placeholder=translateUI("طبق هر پردازنده");}}
+        title.append(el("small",translateUI("از مدل پردازنده"),"swept"));
+      }else if(presets.some(p=>Object.hasOwn(p,k)))title.append(el("small",translateUI("برای مدل‌های بدون مقدار ذخیره‌شده"),"swept"));
       const error = el("span",null,"input-error"); error.id = "error-"+k; input.setAttribute("aria-describedby",error.id);
       mark(input,error,valueError(k,doc.parameters[k]));
       input.addEventListener(f.options ? "change":"input",()=>{
@@ -273,9 +238,10 @@ function renderAxes() {
   const host = $("axes"); host.replaceChildren();
   for (const [k,values] of Object.entries(doc.sweep)) {
     const row = el("div",null,"axis"), f = info.fields[k];
-    const keys = current().fields.filter(n=>n === k || !Object.hasOwn(doc.sweep,n));
+    row.dataset.field=k;
+    const keys = currentFields().filter(n=>(n!=="cpu" || processorOptions(current(),doc).length>1) && (n===k || !Object.hasOwn(doc.sweep,n)));
     const select = selectField({options:Object.fromEntries(keys.map(n=>[n,info.fields[n].label]))},k);
-    const parameter = el("label",null,"axis-parameter"); parameter.append(el("span","پارامتر مقایسه","input-caption"),select);
+    const parameter = el("label",null,"axis-parameter"); parameter.append(el("span",translateUI("پارامتر مقایسه"),"input-caption"),select);
     select.id = "axis-key-"+k;
     select.onchange = () => {
       doc.sweep = Object.fromEntries(Object.entries(doc.sweep).map(([name,v])=>name === k ? [select.value,[doc.parameters[select.value]]] : [name,v]));
@@ -284,9 +250,12 @@ function renderAxes() {
     const entry = el("div",null,"axis-entry"), error = el("span",null,"input-error");
     error.id = "axis-error-"+k;
     let control;
-    if (f.options) {
+    if(k==="cpu") {
+      control=button(translateUI("انتخاب پردازنده‌های مقایسه"),()=>{const first=$("cpu-controls").querySelector("input");if(first)first.focus();},"soft","chip");
+      entry.append(control);
+    } else if (f.options) {
       control = el("div",null,"axis-values"); control.setAttribute("role","group");
-      const caption = el("span","مقدارهای مقایسه","input-caption"); caption.id = "axis-label-"+k;
+      const caption = el("span",translateUI("مقدارهای مقایسه"),"input-caption"); caption.id = "axis-label-"+k;
       control.setAttribute("aria-labelledby",caption.id); entry.append(caption,control);
       for (const [v,text] of Object.entries(f.options)) {
         const val = cast(k,v), label = el("label",null,"choice"), check = el("input");
@@ -300,7 +269,7 @@ function renderAxes() {
     } else {
       control = el("input"); control.type = "text"; control.dir = "ltr"; control.id = "axis-values-"+k;
       control.value = values.map(v=>v ?? "").join(", "); control.placeholder = "4, 8, 16";
-      const caption = el("label","مقدارها با فاصله یا ویرگول","input-caption"); caption.htmlFor = control.id;
+      const caption = el("label",translateUI("مقدارها با فاصله یا ویرگول"),"input-caption"); caption.htmlFor = control.id;
       control.oninput = () => {
         const raw = digits(control.value).trim();
         doc.sweep[k] = raw ? raw.split(/[,،;؛\s]+/).filter(Boolean).map(Number) : [];
@@ -310,10 +279,10 @@ function renderAxes() {
     }
     control.setAttribute("aria-describedby",error.id); mark(control,error,axisError(k,values));
     const remove = button("",()=>{delete doc.sweep[k]; renderAxes(); renderFields(); bump(); $("add-axis").focus();},"remove-axis","erase");
-    remove.title = "حذف محور "+f.label; remove.setAttribute("aria-label",remove.title);
+    remove.title = translateUI("حذف محور ")+f.label; remove.setAttribute("aria-label",remove.title);
     row.append(parameter,entry,remove,error); host.append(row);
   }
-  if (!Object.keys(doc.sweep).length) host.append(el("p","آزمایش با یک مجموعهٔ ثابت از پارامترها اجرا می‌شود.","hint"));
+  if (!Object.keys(doc.sweep).length) host.append(el("p",translateUI("آزمایش با یک مجموعهٔ ثابت از پارامترها اجرا می‌شود."),"hint"));
 }
 function pane(which) {
   mode = which;
@@ -324,7 +293,10 @@ function pane(which) {
 }
 function adopt(normalized, raw = null) {
   editorSerial++; clearTimeout(validationTimer);
-  doc = copy(normalized); $("crumb").textContent = current().group;
+  resetArchitecture();
+  doc = copy(normalized);
+  doc.parameters = {...current().template.parameters, ...doc.parameters};
+  $("crumb").textContent = current().group;
   $("lesson-title").textContent = current().title; $("question").textContent = current().question;
   renderAxes(); renderFields(true); pane(raw == null ? "form" : "json"); feedback("");
   if (raw != null) { $("json-box").value = raw; queueValidation(); }
@@ -343,17 +315,18 @@ function openLesson(id, writeRoute = false, focus = true) {
 }
 function parseEditor() {
   try {return JSON.parse($("json-box").value);}
-  catch {throw Error("JSON خوانده نشد. ویرگول‌ها، کوتیشن‌ها و نوشتن عددها با رقم لاتین را بررسی کنید.");}
+  catch {throw Error(translateUI("JSON خوانده نشد. ویرگول‌ها، کوتیشن‌ها و نوشتن عددها با رقم لاتین را بررسی کنید."));}
 }
-async function validated() { return request("/api/validate",mode === "json" ? parseEditor() : doc); }
+async function validated() { return request("/api/validate",mode === "json" ? parseEditor() : formExperiment()); }
 async function checkJson(serial, announce = false) {
   const raw = $("json-box").value;
   try {
     const result = await validated();
     if (serial !== editorSerial || mode !== "json" || raw !== $("json-box").value) return null;
+    jsonExperiment = result.experiment;
     jsonState = {count:result.count,error:""}; $("json-box").setAttribute("aria-invalid","false");
-    $("json-message").textContent = "JSON معتبر است. "+format(result.count)+" حالت.";
-    if (announce) feedback("مدل بررسی شد.",true);
+    $("json-message").textContent = translateUI("JSON معتبر است. ")+format(result.count)+translateUI(" حالت.");
+    if (announce) feedback(translateUI("مدل بررسی شد."),true);
     bump(); return result;
   } catch (e) {
     if (serial !== editorSerial || mode !== "json") return null;
@@ -363,12 +336,12 @@ async function checkJson(serial, announce = false) {
 }
 function queueValidation() {
   clearTimeout(validationTimer); const serial = ++editorSerial;
-  jsonState = {count:null,error:""}; $("json-message").textContent = "در حال بررسی…"; feedback(""); bump();
+  jsonExperiment=null;jsonState = {count:null,error:""}; $("json-message").textContent = translateUI("در حال بررسی…"); feedback(""); bump();
   validationTimer = setTimeout(()=>checkJson(serial),300);
 }
-function downloadJson(value) {
+function downloadJson(value, filename) {
   const objectURL = URL.createObjectURL(new Blob([JSON.stringify(value,null,2)+"\n"],{type:"application/json"}));
-  const a = link("",objectURL); a.download = value.lesson+".json"; a.click(); setTimeout(()=>URL.revokeObjectURL(objectURL),1000);
+  const a = link("",objectURL); a.download = filename ?? value.lesson+".json"; a.click(); setTimeout(()=>URL.revokeObjectURL(objectURL),1000);
 }
 
 
@@ -381,57 +354,58 @@ async function listRuns() {
   bump(false); return runs;
 }
 function emptyResults() {
-  $("result-lesson").textContent = "نتایج اجراها"; $("results-title").textContent = "نتایج آزمایش";
+  $("result-lesson").textContent = translateUI("نتایج اجراها"); $("results-title").textContent = translateUI("نتایج آزمایش");
   $("reuse").hidden = true; $("result-message").textContent = "";
-  const box = el("div",null,"no-runs"); box.append(icon("chart"),el("h2","هنوز اجرایی ثبت نشده است"),
-    el("p","پس از اجرای یک مدل، نمودارها و گزارش PDF آن اینجا در دسترس خواهند بود."),
-    button("رفتن به میز آزمایش",()=>openLesson(doc.lesson,true),"soft","sliders")); $("result-body").replaceChildren(box);
+  const box = el("div",null,"no-runs"); box.append(icon("chart"),el("h2",translateUI("هنوز اجرایی ثبت نشده است")),
+    el("p",translateUI("پس از اجرای یک مدل، نمودارها و گزارش PDF آن اینجا در دسترس خواهند بود.")),
+    button(translateUI("رفتن به میز آزمایش"),()=>openLesson(doc.lesson,true),"soft","sliders")); $("result-body").replaceChildren(box);
 }
 function measurementTable(data, keys, raw, file, lesson) {
   const wrap = el("div",null,"tablewrap"); wrap.tabIndex = 0; wrap.setAttribute("role","region");
-  const caption = raw ? "داده‌ها و فایل‌های هر حالت" : "سایر شمارنده‌های gem5"; wrap.setAttribute("aria-label",caption);
+  const caption = raw ? translateUI("داده‌ها و فایل‌های هر حالت") : translateUI("سایر شمارنده‌های gem5"); wrap.setAttribute("aria-label",caption);
   const table = el("table"); table.setAttribute("aria-label",caption);
   const head = el("thead"), cols = el("tr"), body = el("tbody");
-  for (const text of ["حالت",...keys.map(k=>info.metrics[k].join(" ").trim()),...(raw ? ["فایل‌های خام"] : [])]) {
+  for (const text of [translateUI("حالت"),...keys.map(k=>resultMetric(data,k).join(" ").trim()),...(raw ? [translateUI("فایل‌های خام")] : [])]) {
     const th = el("th",text); th.scope = "col"; cols.append(th);
   }
   head.append(cols);
   for (const row of data.rows) {
     const tr = el("tr"), name = el("th"); name.scope = "row";
-    const config = Object.entries(row.settings).map(([k,v])=>info.fields[k].label+" "+(info.fields[k].options?.[v] ?? v)).join(" / ");
-    name.textContent = format(row.case)+(config ? " · "+config : ""); tr.append(name);
+    const config = Object.entries(row.settings).map(([k,v])=>info.fields[k].label+" "+settingLabel(k,v,data.experiment)).join(" / ");
+    const rowName=row.parameters.processor_name && !Object.hasOwn(row.settings,"cpu") ? " · "+row.parameters.processor_name : "";
+    name.textContent = format(row.case)+rowName+(config ? " · "+config : ""); tr.append(name);
     for (const k of keys) tr.append(el("td",format(row.metrics[k])));
     if (raw) {
       const td = el("td"), path = "case-"+String(row.case).padStart(3,"0")+"/";
-      td.append(link("آمار",file(path+"stats.txt")),link("پیکربندی",file(path+"config.ini")),link("لاگ",file(path+"run.log")));
-      if (lesson === "energy") td.append(link("آمار انرژی",file(path+"energy/stats.txt"))); tr.append(td);
+      td.append(link(translateUI("آمار"),file(path+"stats.txt")),link(translateUI("پیکربندی"),file(path+"config.ini")),link(translateUI("لاگ"),file(path+"run.log")));
+      if (lesson === "energy") td.append(link(translateUI("آمار انرژی"),file(path+"energy/stats.txt"))); tr.append(td);
     }
     body.append(tr);
   }
   table.append(head,body); wrap.append(table); return wrap;
 }
 function renderChart(holder, data, key) {
-  const [label,unit] = info.metrics[key];
+  const [label,unit] = resultMetric(data,key);
   const values = data.rows.map(row=>row.metrics[key]).filter(Number.isFinite);
   const title = el("h3",label); title.id="visual-metric-title";
   const head = el("div",null,"bar-heading"); head.append(title);
   if(unit){const u=el("bdi",unit,"unit");u.dir="ltr";head.append(u);}
   holder.replaceChildren(head); holder.setAttribute("aria-labelledby",title.id);
-  if (!values.length) {holder.append(el("p","برای این شاخص مقداری ثبت نشده است.","empty"));return;}
+  if (!values.length) {holder.append(el("p",translateUI("برای این شاخص مقداری ثبت نشده است."),"empty"));return;}
   const low=Math.min(0,...values), high=Math.max(0,...values);
   const scale=v=>high===low?0:1000*(v-low)/(high-low);
   const list=el("ol",null,"bar-list"), ns="http://www.w3.org/2000/svg";
   for (const row of data.rows) {
     const item=el("li"), caption=el("div",null,"bar-caption");
     const settings=Object.entries(row.settings).map(([field,v])=>{
-      const option=info.fields[field].options?.[v];
+      const option=settingLabel(field,v,data.experiment);
       const text=typeof v==="number"?format(v):option ?? String(v);
       return info.fields[field].label+" "+text;
     });
     const val=row.metrics[key], value=el("bdi",Number.isFinite(val)?compactValue(val):"—","bar-value");
-    value.title=Number.isFinite(val)?format(val):"مقدار ثبت نشده";
-    const seq=el("span",format(row.case),"case-number");seq.setAttribute("aria-label","حالت "+format(row.case));
-    caption.append(seq,el("span",settings.join("، ") || "تنظیمات این اجرا"),value);item.append(caption);
+    value.title=Number.isFinite(val)?format(val):translateUI("مقدار ثبت نشده");
+    const seq=el("span",format(row.case),"case-number");seq.setAttribute("aria-label",translateUI("حالت ")+format(row.case));
+    caption.append(seq,el("span",[...(!Object.hasOwn(row.settings,"cpu") && row.parameters.processor_name?[row.parameters.processor_name]:[]),...settings].join(translateUI("، ")) || translateUI("تنظیمات این اجرا")),value);item.append(caption);
     const track=document.createElementNS(ns,"svg");track.setAttribute("viewBox","0 0 1000 8");
     track.setAttribute("preserveAspectRatio","none");track.setAttribute("class","bar-track");track.setAttribute("aria-hidden","true");
     if(Number.isFinite(val)){
@@ -447,50 +421,52 @@ function paintResults(state, data) {
   const main = $("result-body"), content = el("div",null,"result-content"); main.replaceChildren(content);
   $("result-message").textContent = "";
   const model = info.lessons[state.lesson]; $("results-title").textContent = model.title;
-  $("result-lesson").textContent = "نتایج آزمایش · "+stamp(state.created); $("reuse").hidden = false;
+  $("result-lesson").textContent = translateUI("نتایج آزمایش · ")+stamp(state.created); $("reuse").hidden = false;
   const base = "/api/runs/"+state.id, file = name=>base+"/files/"+name;
   if (state.status !== "complete") {
     const line = el("div",null,"run-state"); line.append(statusTag(state.status)); content.append(line);
     if (live(state.status)) {
       if (state.id === activeId) {
-        const cancel = button("توقف اجرا",async()=>{
+        const cancel = button(translateUI("توقف اجرا"),async()=>{
           cancel.disabled = true;
-          try { await request(base+"/cancel",{}); $("result-message").textContent = "درخواست توقف ارسال شد."; }
+          try { await request(base+"/cancel",{}); $("result-message").textContent = translateUI("درخواست توقف ارسال شد."); }
           catch (e) { $("result-message").textContent = e.message; cancel.disabled = false; }
         },"soft"); line.append(cancel);
       }
       const progress = el("progress",null,"run-progress"); progress.max=state.total; progress.value=state.done;
-      progress.setAttribute("aria-label","پیشرفت شبیه‌سازی");
-      const message = el("p",format(state.done)+" از "+format(state.total)+" حالت · "+state.message,"result-meta"); message.setAttribute("role","status");
+      progress.setAttribute("aria-label",translateUI("پیشرفت شبیه‌سازی"));
+      const message = el("p",format(state.done)+translateUI(" از ")+format(state.total)+translateUI(" حالت · ")+state.message,"result-meta"); message.setAttribute("role","status");
       content.append(progress,message);
     } else {
-      content.append(el("pre",state.message,"failure"),link("دریافت فایل‌های این اجرا",base+"/bundle.zip","download-link","archive"));
+      content.append(el("pre",state.message,"failure"),link(translateUI("دریافت فایل‌های این اجرا"),base+"/bundle.zip","download-link","archive"));
     }
     return;
   }
-  const scope = data.workload === "parallel_roi" ? "حلقهٔ مشترک هسته‌ها" : data.workload === "roi" ? "حلقهٔ اصلی":"کل برنامه";
+  const scope = data.workload === "parallel_roi" ? translateUI("حلقهٔ مشترک هسته‌ها") : data.workload === "roi" ? translateUI("حلقهٔ اصلی"):translateUI("کل برنامه");
   const meta = el("div",null,"subtle-split"); meta.append(statusTag(state.status),el("span","gem5 "+data.version,"result-meta"));
   const downloads = el("div",null,"downloads");
-  downloads.append(link("دریافت گزارش PDF",file("report.pdf")+"?download","pdf","download"),
-    link("جدول CSV",file("measurements.csv")+"?download","download-link","grid"),
-    link("مدل JSON",file("experiment.json")+"?download","download-link","braces"),
-    link("همهٔ فایل‌ها (ZIP)",base+"/bundle.zip","download-link","archive"));
-  content.append(meta,downloads,el("p",format(data.rows.length)+" حالت · بازهٔ اندازه‌گیری "+scope,"result-meta"));
+  downloads.append(link(translateUI("دریافت گزارش PDF"),file("report.pdf")+"?download","pdf","download"),
+    link(translateUI("جدول CSV"),file("measurements.csv")+"?download","download-link","grid"),
+    link(translateUI("مدل JSON"),file("experiment.json")+"?download","download-link","braces"),
+    link(translateUI("همهٔ فایل‌ها (ZIP)"),base+"/bundle.zip","download-link","archive"));
+  content.append(meta,downloads,el("p",format(data.rows.length)+translateUI(" حالت · بازهٔ اندازه‌گیری ")+scope,"result-meta"));
   if (data.observation) content.append(el("p",data.observation,"notice"));
   const kpis = el("div",null,"kpis");
   for (const key of model.metrics.slice(0,3)) {
     const vals = data.rows.map(row=>row.metrics[key]).filter(Number.isFinite), stat = el("div",null,"kpi");
-    const [label,unit] = info.metrics[key]; stat.append(el("span",label+(unit ? " ("+unit+")":"")));
+    const [label,unit] = resultMetric(data,key); stat.append(el("span",label+(unit ? " ("+unit+")":"")));
     const lo = vals.length ? Math.min(...vals) : null, hi = vals.length ? Math.max(...vals) : null;
-    const amount=el("strong",lo === hi ? compactValue(lo) : compactValue(lo)+" تا "+compactValue(hi));
-    amount.title=lo === hi ? format(lo) : format(lo)+" تا "+format(hi);
+    const amount=el("strong",lo === hi ? compactValue(lo) : compactValue(lo)+translateUI(" تا ")+compactValue(hi));
+    amount.title=lo === hi ? format(lo) : format(lo)+translateUI(" تا ")+format(hi);
     stat.append(amount);
-    if (data.rows.length > 1) stat.append(el("small",lo === hi ? "در حالت‌های اندازه‌گیری‌شده" : "کمینه تا بیشینه"));
+    if (data.rows.length > 1) stat.append(el("small",lo === hi ? translateUI("در حالت‌های اندازه‌گیری‌شده") : translateUI("کمینه تا بیشینه")));
     kpis.append(stat);
   }
-  content.append(kpis);
-  const tabs = el("div",null,"result-tabs"); tabs.setAttribute("role","tablist"); tabs.setAttribute("aria-label","نمایش نتایج");
-  const chartTab = button("نمودار",()=>switchTab("chart")), tableTab = button("جدول و فایل‌های خام",()=>switchTab("table"));
+  content.append(kpis,compareRuns(state,data));
+  content.append(architectureResult(state,data));
+  if(data.rows.some(row=>row.parameters.processor_id))content.append(resultProfiles(data));
+  const tabs = el("div",null,"result-tabs"); tabs.setAttribute("role","tablist"); tabs.setAttribute("aria-label",translateUI("نمایش نتایج"));
+  const chartTab = button(translateUI("نمودار"),()=>switchTab("chart")), tableTab = button(translateUI("جدول و فایل‌های خام"),()=>switchTab("table"));
   const chartPane = el("div"), tablePane = el("div");
   function switchTab(next) {
     dataTab = next;
@@ -501,23 +477,33 @@ function paintResults(state, data) {
     }
   }
   tabs.append(chartTab,tableTab); tabKeys(tabs); content.append(tabs,chartPane,tablePane);
-  const choices = Object.fromEntries(model.metrics.map(k=>[k,info.metrics[k].join(" ").trim()]));
+  const displayed=[...model.metrics,...Object.keys(data.metric_definitions ?? {})];
+  const other = [...new Set(data.rows.flatMap(row=>Object.keys(row.metrics)))].filter(k=>!displayed.includes(k) && resultMetric(data,k));
+  const choices = Object.fromEntries([...displayed,...other].map(k=>[k,resultMetric(data,k).join(" ").trim()]));
   if (!Object.hasOwn(choices,chartKey)) chartKey = model.metrics[0];
-  const header = el("div",null,"chart-top"), label = el("label","شاخص نمودار"), select = selectField({options:choices},chartKey);
+  const header = el("div",null,"chart-top"), label = el("label",translateUI("شاخص نمودار")), select = selectField({options:choices},chartKey);
   select.id = "chart-metric"; label.htmlFor = select.id;
-  const save = link("ذخیرهٔ نمودار SVG","#","text-btn","download"); header.append(label,select,save);
+  const save = link(translateUI("ذخیرهٔ نمودار SVG"),"#","text-btn","download"); header.append(label,select,save);
   const holder = el("section",null,"chart-box"); chartPane.append(header,holder);
   function chart() {
     chartKey = select.value; renderChart(holder,data,chartKey);
-    save.href = file("chart-"+chartKey+".svg")+"?download";
+    save.href = localizedURL(file("chart-"+chartKey+".svg")+"?download");
   }
   select.onchange=chart; chart();
-  tablePane.append(measurementTable(data,model.metrics,true,file,state.lesson));
-  const other = [...new Set(data.rows.flatMap(row=>Object.keys(row.metrics)))].filter(k=>!model.metrics.includes(k) && info.metrics[k]);
+  tablePane.append(measurementTable(data,displayed,true,file,state.lesson));
+
   if (other.length) {
-    const details = el("details",null,"extras"), s = el("summary","شمارنده‌های بیشتر"); s.append(icon("chevron","fold"));
+    const details = el("details",null,"extras"), s = el("summary",translateUI("شمارنده‌های بیشتر")); s.append(icon("chevron","fold"));
     details.append(s,measurementTable(data,other,false,file,state.lesson)); tablePane.append(details);
   }
+  const method=el("details",null,"extras result-method");
+  method.append(el("summary",translateUI("روش اندازه‌گیری و بازتولید")));
+  const methodList=el("ul");
+  for(const note of data.method ?? []) methodList.append(el("li",note));
+  const signature=el("code",data.guest_sha256);signature.dir="ltr";
+  method.append(methodList,el("strong",translateUI("اثر انگشت برنامهٔ مهمان  /  SHA-256")),signature,
+    link(translateUI("داده‌های کامل اجرا (JSON)"),file("result.json")+"?download","text-btn","braces"));
+  content.append(method);
   switchTab(dataTab);
 }
 async function loadRun(id) {
@@ -540,8 +526,8 @@ async function openRun(id, writeRoute = false, focus = true) {
   if (writeRoute) route(id ? "#run="+id : "#runs");
   if (!id) { emptyResults(); return; }
   if (!wasSame) {
-    $("results-title").textContent="در حال خواندن نتیجه…"; $("reuse").hidden=true;
-    $("result-lesson").textContent="نتایج اجراها"; $("result-body").replaceChildren(); $("result-message").textContent="";
+    $("results-title").textContent=translateUI("در حال خواندن نتیجه…"); $("reuse").hidden=true;
+    $("result-lesson").textContent=translateUI("نتایج اجراها"); $("result-body").replaceChildren(); $("result-message").textContent="";
   }
   if (focus) { $("results-title").focus({preventScroll:true}); window.scrollTo(0,0); }
   await loadRun(id);
@@ -567,17 +553,17 @@ function tabKeys(list) {
   });
 }
 function paintEngine(engine) {
-  info.engine=engine; $("engine-label").textContent=engine.ready?"شبیه‌ساز متصل":"اتصال شبیه‌ساز";
+  info.engine=engine; $("engine-label").textContent=engine.ready?translateUI("شبیه‌ساز متصل"):translateUI("اتصال شبیه‌ساز");
   $("engine").classList.toggle("ready",engine.ready);
-  $("engine-state").textContent=engine.ready?"gem5 "+engine.version+" · RISC-V":"مسیر نصب gem5 را مشخص کنید.";
+  $("engine-state").textContent=engine.ready?"gem5 "+engine.version+" · RISC-V":translateUI("مسیر نصب gem5 را مشخص کنید.");
   $("engine-path").textContent=engine.ready?engine.path:"";
 }
 async function findEngine(path) {
   const box=$("engine-message"), controls=$("engine-form").querySelectorAll("button");
-  box.classList.remove("good");box.textContent="در حال بررسی نصب…";controls.forEach(b=>b.disabled=true);
+  box.classList.remove("good");box.textContent=translateUI("در حال بررسی نصب…");controls.forEach(b=>b.disabled=true);
   try {
     paintEngine(await request("/api/engine",{path}));
-    box.classList.add("good");box.textContent="اتصال برقرار شد و مسیر برای دفعات بعد ذخیره شد.";bump(false);
+    box.classList.add("good");box.textContent=translateUI("اتصال برقرار شد و مسیر برای دفعات بعد ذخیره شد.");bump(false);
   }catch(e){box.textContent=e.message;}finally{controls.forEach(b=>b.disabled=false);}
 }
 async function followAddress(focus=true) {
@@ -595,6 +581,7 @@ async function init() {
   const id=Object.hasOwn(info.lessons,wanted)?wanted:initial.lesson, cached=drafts[id];
   const base=cached?.doc?.lesson===id && cached.doc.parameters && cached.doc.sweep?cached.doc:id===initial.lesson?initial:info.lessons[id].template;
   adopt(base,cached?.mode==="json"?cached.raw:null);setView("work");$("load-status").hidden=true;
+  watchArchitecture();
   const dialog=$("engine-detail");$("engine").onclick=()=>{$("engine-message").textContent="";dialog.showModal();};
   $("close-engine").onclick=()=>dialog.close();
   dialog.addEventListener("click",event=>{
@@ -617,10 +604,10 @@ async function init() {
   $("work-view").onclick=()=>openLesson(doc.lesson,true);
   $("reports-view").onclick=async()=>{try{await listRuns();await openRun(runs.some(r=>r.id===viewing)?viewing:activeId || runs[0]?.id || null,true);}catch(e){feedback(e.message);}};
   $("add-axis").onclick=()=>{
-    const k=current().fields.find(n=>!Object.hasOwn(doc.sweep,n));if(!k)return;
+    const k=currentFields().find(n=>!Object.hasOwn(doc.sweep,n) && (n!=="cpu" || processorOptions(current(),doc).length>1));if(!k)return;
     doc.sweep[k]=[doc.parameters[k]];renderAxes();renderFields();bump();$("axis-key-"+k).focus();
   };
-  $("json-tab").onclick=()=>{if(mode==="json")return;pane("json");$("json-box").value=JSON.stringify(doc,null,2);queueValidation();};
+  $("json-tab").onclick=()=>{if(mode==="json")return;pane("json");$("json-box").value=JSON.stringify(formExperiment(),null,2);queueValidation();};
   $("json-box").oninput=queueValidation;
   $("form-tab").onclick=async()=>{
     if(mode==="form")return;clearTimeout(validationTimer);const checked=await checkJson(++editorSerial);
@@ -631,10 +618,10 @@ async function init() {
   $("import").onclick=()=>$("json-file").click();
   $("json-file").onchange=async e=>{
     try{
-      const file=e.target.files[0];if(!file)return;if(file.size>65536)throw Error("فایل JSON باید کوچک‌تر از ۶۴ کیلوبایت باشد.");
-      let value;try{value=JSON.parse(await file.text());}catch{throw Error("این فایل، JSON معتبر نیست.");}
+      const file=e.target.files[0];if(!file)return;if(file.size>65536)throw Error(translateUI("فایل JSON باید کوچک‌تر از ۶۴ کیلوبایت باشد."));
+      let value;try{value=JSON.parse(await file.text());}catch{throw Error(translateUI("این فایل، JSON معتبر نیست."));}
       const result=await request("/api/validate",value);remember();adopt(result.experiment);
-      route("#model="+doc.lesson);feedback("مدل از فایل بارگذاری شد.",true);
+      route("#model="+doc.lesson);feedback(translateUI("مدل از فایل بارگذاری شد."),true);
     }catch(err){feedback(err.message);}finally{e.target.value="";}
   };
   $("export").onclick=async()=>{try{downloadJson((await validated()).experiment);}catch(e){feedback(e.message);}};

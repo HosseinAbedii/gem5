@@ -71,8 +71,8 @@ def package(target, binary=None, full=False):
                 write_engine(z, prefix, Path(tmpdir), binary)
             script = (LAB/"start-lab.sh").read_text()
             z.writestr(prefix+"start-lab.sh", script.replace("kit_profile=full", "kit_profile="+profile))
-            files = [*LAB.glob("*.py"), LAB/"README.md", LAB/"start-lab.cmd"]
-            for folder in ("assets", "bin", "web", "workloads"):
+            files = [*LAB.glob("*.py"), LAB/"README.md", LAB/"README.en.md", LAB/"start-lab.cmd"]
+            for folder in ("assets", "bin", "web", "workloads", "examples"):
                 files += [p for p in (LAB/folder).rglob("*") if p.is_file()]
             for p in sorted(files):
                 z.write(p, prefix+p.relative_to(LAB).as_posix())

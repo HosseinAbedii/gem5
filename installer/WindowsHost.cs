@@ -89,7 +89,7 @@ namespace Gem5Classroom {
             using (MemoryStream bytes = new MemoryStream()) {
                 Task stdout = p.StandardOutput.BaseStream.CopyToAsync(bytes);
                 Task<string> err = p.StandardError.ReadToEndAsync();
-                if (!p.WaitForExit(25000)) { p.Kill(); p.WaitForExit(); throw new IOException("پاسخ WSL نرسید. راه‌اندازی Ubuntu را بررسی کنید."); }
+                if (!p.WaitForExit(25000)) { p.Kill(); p.WaitForExit(); throw new IOException(Language.T("پاسخ WSL نرسید. راه‌اندازی Ubuntu را بررسی کنید.")); }
                 Task.WaitAll(stdout, err);
                 if (p.ExitCode != 0) { Record(Decode(bytes.ToArray()) + " " + err.Result.Replace("\0", "")); return ""; }
                 return Decode(bytes.ToArray());
@@ -122,7 +122,7 @@ namespace Gem5Classroom {
             string temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try {
                 using (FileStream f = File.Create(temp)) input.CopyTo(f);
-                if (Hash(temp) != hash) throw new InvalidDataException("اثر انگشت فایل نصب با بسته مطابقت ندارد.");
+                if (Hash(temp) != hash) throw new InvalidDataException(Language.T("اثر انگشت فایل نصب با بسته مطابقت ندارد."));
                 try { if (File.Exists(target)) File.Replace(temp, target, null); else File.Move(temp, target); }
                 catch (IOException) { if (!File.Exists(target) || Hash(target) != hash) throw; }
             } finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -151,7 +151,7 @@ namespace Gem5Classroom {
                 dynamic link = shell.CreateShortcut(Path.Combine(programs, "gem5 Classroom.lnk"));
                 link.TargetPath = userExe;
                 link.WorkingDirectory = Path.GetDirectoryName(userExe);
-                link.Description = "آزمایشگاه معماری کامپیوتر gem5";
+                link.Description = Language.T("آزمایشگاه معماری کامپیوتر gem5");
                 link.Save();
             } catch (Exception ex) { Record("Start menu: " + ex.Message); }
         }
@@ -170,10 +170,10 @@ namespace Gem5Classroom {
                 new[] { "libpython3.12t64", "libstdc++6", "zlib1g" } :
                 new[] { "build-essential", "scons", "m4", "python3-dev", "zlib1g-dev" };
             string[] root = { "-d", distro, "-u", "root", "--exec", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-o", "DPkg::Lock::Timeout=120" };
-            Action<string> progress = s => { if (s.Length > 0) notify(new Notice("install", "نصب پیش‌نیازهای Ubuntu", s)); };
+            Action<string> progress = s => { if (s.Length > 0) notify(new Notice("install", Language.T("نصب پیش‌نیازهای Ubuntu"), s)); };
             if (StreamWsl(root.Concat(new[] { "update" }).ToArray(), progress) != 0 ||
                 StreamWsl(root.Concat(new[] { "install", "-y" }).Concat(packages).ToArray(), progress) != 0)
-                throw new IOException("نصب پیش‌نیازهای Ubuntu انجام نشد. اتصال اینترنت و گزارش نصب را بررسی کنید.");
+                throw new IOException(Language.T("نصب پیش‌نیازهای Ubuntu انجام نشد. اتصال اینترنت و گزارش نصب را بررسی کنید."));
         }
         private static bool Reaches(string url, string instance) {
             if (!Regex.IsMatch(url ?? "", @"^http://(127\.0\.0\.1|localhost):[1-9][0-9]{0,4}/$") || string.IsNullOrEmpty(instance)) return false;
@@ -187,18 +187,18 @@ namespace Gem5Classroom {
             } catch (Exception) { return false; }
         }
         public string Run(string distro, bool retest, string enginePath = null) {
-            Emit("prepare", "آماده‌سازی بستهٔ دانشجویی", "فایل‌های نصب برای حساب کاربری شما آماده می‌شوند.");
+            Emit("prepare", Language.T("آماده‌سازی بستهٔ دانشجویی"), Language.T("فایل‌های نصب برای حساب کاربری شما آماده می‌شوند."));
             string release = ExtractKit();
             if (ConnectionOnly && string.IsNullOrEmpty(distro)) throw new NextAction("restart",
-                "برای اتصال، توزیع WSL2 حاوی gem5 را آماده کنید یا فایل نصب کامل Gem5-Lab-Setup.exe را باز کنید.");
+                Language.T("برای اتصال، توزیع WSL2 حاوی gem5 را آماده کنید یا فایل نصب کامل Gem5-Lab-Setup.exe را باز کنید."));
             if (!ConnectionOnly) Shortcut();
-            if (string.IsNullOrEmpty(distro)) throw new NextAction("wsl", "برای اجرای gem5 در ویندوز، ویزارد Ubuntu 24.04 و WSL را نصب می‌کند.");
-            if (Wsl1(distro)) throw new NextAction("convert", "توزیع انتخاب‌شده از WSL 1 استفاده می‌کند. تبدیل به WSL 2 ممکن است چند دقیقه طول بکشد.");
+            if (string.IsNullOrEmpty(distro)) throw new NextAction("wsl", Language.T("برای اجرای gem5 در ویندوز، ویزارد Ubuntu 24.04 و WSL را نصب می‌کند."));
+            if (Wsl1(distro)) throw new NextAction("convert", Language.T("توزیع انتخاب‌شده از WSL 1 استفاده می‌کند. تبدیل به WSL 2 ممکن است چند دقیقه طول بکشد."));
             string uid = Capture("-d", distro, "--exec", "id", "-u").Trim();
             string pendingUser = Path.Combine(Home, "new-distribution.txt");
             bool newRoot = uid == "0" && File.Exists(pendingUser) && File.ReadAllText(pendingUser).Trim() == distro;
             if (!Regex.IsMatch(uid, @"^[0-9]+$") || newRoot) throw new NextAction("account",
-                "Ubuntu را باز کنید و ساخت حساب کاربری را کامل کنید. سپس به این پنجره برگردید و «ادامه» را بزنید.");
+                Language.T("Ubuntu را باز کنید و ساخت حساب کاربری را کامل کنید. سپس به این پنجره برگردید و «ادامه» را بزنید."));
             if (uid != "0" && File.Exists(pendingUser) && File.ReadAllText(pendingUser).Trim() == distro)
                 File.Delete(pendingUser);
             string launcherFolder = Path.GetDirectoryName(typeof(WindowsHost).Assembly.Location);
@@ -209,7 +209,7 @@ namespace Gem5Classroom {
                 Notice ready = null, failure = null;
                 var args = new List<string> { "-d", distro, "--cd", release, "--exec", "/usr/bin/env" };
                 if (origin.StartsWith("/", StringComparison.Ordinal)) args.Add("GEM5_LAB_START_DIR=" + origin);
-                args.AddRange(new[] { "/bin/sh", "./Gem5-Lab-Linux.run", "--windows-host", "--no-browser", "--events" });
+                args.AddRange(new[] { "/bin/sh", "./Gem5-Lab-Linux.run", "--windows-host", "--no-browser", "--events", "--lang", Language.Code });
                 if (!string.IsNullOrWhiteSpace(enginePath)) { args.Add("--gem5"); args.Add(enginePath); }
                 if (retest) args.Add("--retest");
                 if (differentPort) args.Add("--new-port");
@@ -219,14 +219,14 @@ namespace Gem5Classroom {
                     if (n.step == "ready") ready = n;
                     else { if (n.step == "error") failure = n; notify(n); }
                 });
-                if (code == 44) throw new NextAction("engine", "مسیر فایل اجرایی gem5 یا پوشهٔ ساخت آن را در توزیع انتخاب‌شده وارد کنید. اگر شبیه‌ساز نصب نیست، فایل نصب کامل را باز کنید.");
+                if (code == 44) throw new NextAction("engine", Language.T("مسیر فایل اجرایی gem5 یا پوشهٔ ساخت آن را در توزیع انتخاب‌شده وارد کنید. اگر شبیه‌ساز نصب نیست، فایل نصب کامل را باز کنید."));
                 if (code == 41 || code == 42 || code == 43) {
-                    if (ConnectionOnly) throw new IOException("پیش‌نیازهای محیط لینوکس آماده نیست. از نصب‌کنندهٔ کامل استفاده کنید.");
-                    if (!handled.Add(code)) throw new IOException("پیش‌نیاز با این توزیع سازگار نیست. Ubuntu 24.04 را انتخاب کنید.");
+                    if (ConnectionOnly) throw new IOException(Language.T("پیش‌نیازهای محیط لینوکس آماده نیست. از نصب‌کنندهٔ کامل استفاده کنید."));
+                    if (!handled.Add(code)) throw new IOException(Language.T("پیش‌نیاز با این توزیع سازگار نیست. Ubuntu 24.04 را انتخاب کنید."));
                     Dependencies(distro, code); continue;
                 }
                 if (code != 0 || ready == null) throw new IOException(failure != null ? failure.detail :
-                    "راه‌انداز Ubuntu کامل نشد. گزارش نصب را باز کنید. کد " + code);
+                    Language.T("راه‌انداز Ubuntu کامل نشد. گزارش نصب را باز کنید. کد ") + code);
                 string[] urls = { ready.detail, ready.detail.Replace("127.0.0.1", "localhost") };
                 for (int attempt = 0; attempt < 6; attempt++) {
                     foreach (string url in urls) if (Reaches(url, ready.instance)) {
@@ -235,13 +235,14 @@ namespace Gem5Classroom {
                             SaveStream(data, Path.Combine(Home, "distribution.txt"),
                                 BitConverter.ToString(h.ComputeHash(name)).Replace("-", "").ToLowerInvariant());
                         if (ConnectionOnly) Shortcut();
-                        Emit("ready", "آزمایشگاه آماده است", url); return url;
+                        string localized = url + "?lang=" + Language.Code;
+                        Emit("ready", Language.T("آزمایشگاه آماده است"), localized); return localized;
                     }
                     Thread.Sleep(350);
                 }
-                if (differentPort) throw new IOException("اتصال مرورگر ویندوز به WSL برقرار نشد. تنظیم localhostForwarding در WSL و گزارش نصب را بررسی کنید.");
+                if (differentPort) throw new IOException(Language.T("اتصال مرورگر ویندوز به WSL برقرار نشد. تنظیم localhostForwarding در WSL و گزارش نصب را بررسی کنید."));
                 differentPort = true; retest = false;
-                Emit("launch", "بررسی یک درگاه دیگر برای مرورگر", "رابط ویندوز هنوز به آزمایشگاه متصل نشده است.");
+                Emit("launch", Language.T("بررسی یک درگاه دیگر برای مرورگر"), Language.T("رابط ویندوز هنوز به آزمایشگاه متصل نشده است."));
             }
         }
         private int SystemCommand(string file, string[] args, bool admin) {
@@ -257,29 +258,29 @@ namespace Gem5Classroom {
                 string dism = Path.Combine(Path.GetDirectoryName(wsl), "dism.exe");
                 foreach (string name in new[] { "Microsoft-Windows-Subsystem-Linux", "VirtualMachinePlatform" }) {
                     int result = SystemCommand(dism, new[] { "/online", "/enable-feature", "/featurename:" + name, "/all", "/norestart" }, true);
-                    if (result != 0 && result != 3010) throw new IOException("فعال‌سازی مؤلفهٔ ویندوز موفق نشد. کد " + result);
+                    if (result != 0 && result != 3010) throw new IOException(Language.T("فعال‌سازی مؤلفهٔ ویندوز موفق نشد. کد ") + result);
                 }
-                throw new NextAction("restart", "مؤلفه‌های ویندوز فعال شدند. پس از راه‌اندازی مجدد ویندوز، همین نصب‌کننده را باز کنید.");
+                throw new NextAction("restart", Language.T("مؤلفه‌های ویندوز فعال شدند. پس از راه‌اندازی مجدد ویندوز، همین نصب‌کننده را باز کنید."));
             }
             // Windows features are machine-wide. WSL distributions belong to the signed-in user.
-            string restart = "پس از راه‌اندازی مجدد ویندوز، همین نصب‌کننده را باز کنید تا نصب ادامه پیدا کند.";
+            string restart = Language.T("پس از راه‌اندازی مجدد ویندوز، همین نصب‌کننده را باز کنید تا نصب ادامه پیدا کند.");
             if (action == "wsl" && string.IsNullOrWhiteSpace(Capture("--status"))) {
                 int features = SystemCommand(wsl, new[] { "--install", "--no-distribution" }, true);
                 if (features == 3010 || features == 1641 || (features == 0 && string.IsNullOrWhiteSpace(Capture("--status"))))
                     throw new NextAction("restart", restart);
-                if (features != 0) throw new IOException("ویندوز نتوانست مؤلفهٔ WSL را فعال کند. کد " + features);
+                if (features != 0) throw new IOException(Language.T("ویندوز نتوانست مؤلفهٔ WSL را فعال کند. کد ") + features);
             }
             string[] args = action == "convert" ? new[] { "--set-version", distro, "2" } :
                                                   new[] { "--install", "-d", Ubuntu, "--no-launch" };
             if (action == "wsl") File.WriteAllText(Path.Combine(Home, "new-distribution.txt"), Ubuntu);
             int code = StreamWsl(args, line => {
                 string text = line.Replace("\0", "").Trim();
-                if (text.Length > 0) notify(new Notice("prepare", "آماده‌سازی Ubuntu برای این حساب", text));
+                if (text.Length > 0) notify(new Notice("prepare", Language.T("آماده‌سازی Ubuntu برای این حساب"), text));
             });
             if (code == 3010 || code == 1641) throw new NextAction("restart", restart);
-            if (code != 0) throw new IOException("Windows نتوانست WSL یا Ubuntu را آماده کند. کد " + code);
+            if (code != 0) throw new IOException(Language.T("Windows نتوانست WSL یا Ubuntu را آماده کند. کد ") + code);
             if (action == "wsl" && !Distros().Contains(Ubuntu))
-                throw new NextAction("restart", "Ubuntu 24.04 را از منوی Start باز کنید و ساخت حساب را کامل کنید. سپس ویزارد را دوباره اجرا کنید.");
+                throw new NextAction("restart", Language.T("Ubuntu 24.04 را از منوی Start باز کنید و ساخت حساب را کامل کنید. سپس ویزارد را دوباره اجرا کنید."));
         }
     }
 }

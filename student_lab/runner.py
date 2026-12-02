@@ -1,4 +1,5 @@
 """Simulator discovery, repeatable runs and a persistent per-student history."""
+from i18n import language, saved_message, using_language, tr
 import fcntl
 import hashlib
 import json
@@ -16,7 +17,8 @@ from itertools import chain
 from pathlib import Path
 
 from catalog import BINARIES, LESSONS, expand
-from measure import energy_metrics, parallel_comparisons, read_case
+from processors import STAT_NAME, available, library, metric_definitions, verify
+from measure import energy_metrics, parallel_comparisons, read_case, stats_blocks
 
 ROOT = Path(__file__).resolve().parent
 RUN_ID = re.compile(r"[0-9]{8}-[0-9]{6}-[a-f0-9]{8}")
@@ -110,30 +112,34 @@ def discover(explicit=None):
                                       text=True, errors="replace", timeout=15)
             match = re.search(r"^gem5 version\s+(\S+)", proc.stdout, re.M)
             if proc.returncode or not match:
-                raise ValueError("اطلاعات ساخت خوانده نشد")
+                raise ValueError(tr("اطلاعات ساخت خوانده نشد"))
             if not re.search(r"^\s*USE_RISCV_ISA\s*=\s*(True|1)\s*$", proc.stdout, re.M | re.I):
-                raise ValueError("پشتیبانی RISC-V در این ساخت فعال نیست")
+                raise ValueError(tr("پشتیبانی RISC-V در این ساخت فعال نیست"))
             if int(match[1].split(".")[0]) < 26:
-                raise ValueError("مدل‌های این دوره به رابط gem5 نسخهٔ ۲۶ نیاز دارند")
+                raise ValueError(tr("مدل‌های این دوره به رابط gem5 نسخهٔ ۲۶ نیاز دارند"))
             return dict(ready=True, path=str(path), version=match[1])
         except (OSError, ValueError, subprocess.TimeoutExpired) as e:
             errors.append(f"{path} — {e}")
-    hint = "ساخت RISC-V یا ALL را با گزینهٔ --gem5 یا متغیر GEM5_BIN معرفی کنید."
+    hint = tr("ساخت RISC-V یا ALL را با گزینهٔ --gem5 یا متغیر GEM5_BIN معرفی کنید.")
     return dict(ready=False, error=" | ".join(errors + [hint]))
 
 
 def new_run(output, doc, simulator):
-    normalized, cases = expand(doc)
+    normalized, cases = expand(doc, library(output))
     if not simulator.get("ready"):
         raise ValueError(simulator["error"])
     if not (ROOT/"bin"/BINARIES[LESSONS[normalized["lesson"]]["workload"]]).is_file():
-        raise ValueError("بسته ناقص است. ZIP را با همهٔ پوشه‌های آن استخراج کنید.")
+        raise ValueError(tr("بسته ناقص است. ZIP را با همهٔ پوشه‌های آن استخراج کنید."))
+    if normalized.get("processors"):
+        classes = available(simulator)
+        for profile in normalized["processors"].values():
+            verify(profile, classes)
     when = datetime.now(timezone.utc)
     run_id = when.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:8]
     directory = output / run_id
     directory.mkdir(parents=True)
-    state = dict(id=run_id, lesson=normalized["lesson"], created=when.isoformat(), status="queued",
-                 done=0, total=len(cases), message="در صف اجرا", simulator=simulator)
+    state = dict(id=run_id, language=language(), lesson=normalized["lesson"], created=when.isoformat(), status="queued",
+                 done=0, total=len(cases), message=tr("در صف اجرا"), simulator=simulator)
     dump(directory/"experiment.json", normalized)
     dump(directory/"status.json", state)
     return directory, normalized, cases, state
@@ -156,19 +162,24 @@ def invoke(directory, case_path, simulator, guest_dir, stop, pre_tick=None):
             until = time.monotonic() + 600
             while proc.poll() is None:
                 if stop.wait(0.1):
-                    raise Cancelled("اجرا به درخواست شما متوقف شد")
+                    raise Cancelled(tr("اجرا به درخواست شما متوقف شد"))
                 if time.monotonic() >= until:
-                    raise RuntimeError("مهلت ده دقیقه‌ای این حالت پایان یافت")
+                    raise RuntimeError(tr("مهلت ده دقیقه‌ای این حالت پایان یافت"))
         finally:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait()
     if proc.returncode:
         lines = (directory/"run.log").read_text(errors="replace").splitlines()
-        raise RuntimeError(f"gem5 با کد {proc.returncode} متوقف شد.\n" + "\n".join(lines[-9:])[-1500:])
+        raise RuntimeError(tr("gem5 با کد {0} متوقف شد.\n").format(proc.returncode) + "\n".join(lines[-9:])[-1500:])
 
 
 def run_experiment(prepared, stop=None):
+    with using_language(prepared[3].get("language", "fa")):
+        return _run_experiment(prepared, stop)
+
+
+def _run_experiment(prepared, stop):
     directory, doc, cases, state = prepared
     stop = stop or threading.Event()
     model = LESSONS[doc["lesson"]]
@@ -180,7 +191,7 @@ def run_experiment(prepared, stop=None):
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             from report import make_reports
-            update(status="running", message="شروع شبیه‌سازی")
+            update(status="running", message=tr("شروع شبیه‌سازی"))
             with tempfile.TemporaryDirectory(prefix="gem5-classroom-", dir="/tmp") as temp:
                 # libc's /proc/self/exe read in SE exposes the canonical host
                 # path. Stage a regular file at a constant-length ASCII path.
@@ -191,41 +202,53 @@ def run_experiment(prepared, stop=None):
                 digest = hashlib.sha256(guest.read_bytes()).hexdigest()
                 for n, p in enumerate(cases, 1):
                     if stop.is_set():
-                        raise Cancelled("اجرا به درخواست شما متوقف شد")
+                        raise Cancelled(tr("اجرا به درخواست شما متوقف شد"))
                     case = dict(lesson=doc["lesson"], workload=model["workload"], parameters=p, guest_sha256=digest)
+                    if "processor_id" in p:
+                        case["processor"] = doc["processors"][p["processor_id"]]
                     out = directory / f"case-{n:03}"
                     out.mkdir()
                     dump(out/"case.json", case)
-                    update(current=n, message=f"شبیه‌سازی حالت {n} از {len(cases)}")
+                    update(current=n, message=tr("شبیه‌سازی حالت {0} از {1}").format(n, len(cases)))
                     invoke(out, out/"case.json", state["simulator"], guest_dir, stop)
                     metrics, roi = read_case(out, case)
                     if doc["lesson"] == "energy":
-                        update(message=f"بازاجرای انرژی برای حالت {n} از {len(cases)}")
+                        update(message=tr("بازاجرای انرژی برای حالت {0} از {1}").format(n, len(cases)))
                         start = int(roi["finalTick"]) - int(roi["simTicks"])
                         replay = out/"energy"
                         invoke(replay, out/"case.json", state["simulator"], guest_dir, stop, start - 1)
                         metrics.update(energy_metrics(replay, case, roi, start))
-                    rows.append(dict(case=n, settings={k: p[k] for k in doc["sweep"]},
+                    rows.append(dict(case=n, settings={k: (p.get("processor_id", p[k]) if k=="cpu" else p[k]) for k in doc["sweep"]},
                                      parameters=p, metrics=metrics))
                     update(done=n)
             if model["workload"] in ("processes", "threads", "parallel_roi"):
                 parallel_comparisons(rows)
-            update(message="ساخت نمودار و گزارش PDF")
-            result = dict(id=state["id"], created=state["created"], version=state["simulator"]["version"],
+            update(message=tr("ساخت نمودار و گزارش PDF"))
+            result = dict(id=state["id"], language=language(), created=state["created"], version=state["simulator"]["version"],
                           experiment=doc, workload=model["workload"], guest_sha256=digest, rows=rows)
+            if doc.get("processors"):
+                selected = dict.fromkeys(r["parameters"].get("processor_id") for r in rows)
+                result["metric_definitions"] = metric_definitions(doc["processors"][k] for k in selected if k)
             make_reports(directory, result)
             dump(directory/"result.json", result)
-            update(status="complete", message="گزارش آماده است")
+            update(status="complete", message=tr("گزارش آماده است"))
         except Cancelled as exc:
             update(status="cancelled", message=str(exc))
         except Exception as exc:
             update(status="failed", message=str(exc) or type(exc).__name__)
         except KeyboardInterrupt:
-            update(status="cancelled", message="اجرا از پایانه متوقف شد")
+            update(status="cancelled", message=tr("اجرا از پایانه متوقف شد"))
     return state
 
 
 def status(directory):
+    state = _status(directory)
+    if state["status"] != "interrupted":
+        state["message"] = saved_message(state["message"], state.get("language", "fa"))
+    return state
+
+
+def _status(directory):
     state = load(directory/"status.json")
     if state["status"] in ("running", "queued"):
         path = directory/".lock"
@@ -239,8 +262,38 @@ def status(directory):
         elif time.time() - (directory/"status.json").stat().st_mtime < 10:
             return state
         if state["status"] in ("running", "queued"):
-            state.update(status="interrupted", message="برنامه پیش از پایان این اجرا بسته شد")
+            state.update(status="interrupted", message=tr("برنامه پیش از پایان این اجرا بسته شد"))
     return state
+
+
+def recorded_counters(output, engine, cls):
+    """Use one completed case of this concrete class and its actual measurement interval."""
+    if cls not in available(engine):
+        raise ValueError(tr("کلاس در gem5 متصل پیدا نشد."))
+    standard = {"o3":"RiscvO3CPU","timing":"RiscvTimingSimpleCPU","minor":"RiscvMinorCPU",
+                "atomic":"RiscvAtomicSimpleCPU","noncaching":"RiscvNonCachingSimpleCPU"}
+    for state in history(output):
+        instance = state.get("simulator", {})
+        if state["status"]!="complete" or any(instance.get(k)!=engine[k] for k in ("path","version")):
+            continue
+        directory = output/state["id"]
+        result = load(directory/"result.json")
+        for row in result["rows"]:
+            p = row["parameters"]
+            if p.get("processor_class", standard.get(p["cpu"])) != cls:
+                continue
+            folder = directory/f"case-{row['case']:03}"
+            if not (folder/"stats.txt").is_file():
+                continue
+            blocks = stats_blocks(folder)
+            if not blocks:
+                continue
+            stats = blocks[-1] if result["workload"]=="parallel_roi" else blocks[0]
+            prefix = "board.processor.cores.core." if p["cores"]==1 else "board.processor.cores0.core."
+            names = sorted(s[len(prefix):] for s in stats if s.startswith(prefix)
+                           and len(s)-len(prefix)<=96 and STAT_NAME.fullmatch(s[len(prefix):]))
+            return dict(run=state["id"], case=row["case"], stats=names)
+    return dict(run=None, case=None, stats=[])
 
 
 def history(output):

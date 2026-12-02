@@ -11,13 +11,18 @@ from gem5.components.boards.simple_board import SimpleBoard
 from gem5.components.cachehierarchies.classic.caches.l2cache import L2Cache
 from gem5.components.cachehierarchies.classic.no_cache import NoCache
 from gem5.components.memory import SingleChannelDDR3_1600
+from gem5.components.memory.memory import ChanneledMemory
+from gem5.components.memory.dram_interfaces.ddr3 import DDR3_1600_8x8, DDR3_2133_8x8
+from gem5.components.memory.dram_interfaces.ddr4 import DDR4_2400_8x8
+from gem5.components.processors.base_cpu_core import BaseCPUCore
+from gem5.components.processors.base_cpu_processor import BaseCPUProcessor
 from gem5.components.processors.cpu_types import CPUTypes
 from gem5.components.processors.simple_processor import SimpleProcessor
 from gem5.isas import ISA
 from gem5.resources.resource import BinaryResource
 from gem5.simulate.simulator import Simulator
 from gem5.utils.requires import requires
-from m5.objects import FIFORP, LocalBP, RandomRP, TAGE, TournamentBP
+from m5.objects import FIFORP, LocalBP, RandomRP, RiscvNonCachingSimpleCPU, TAGE, TournamentBP
 from m5.params import AddrRange, NULL
 
 ROOT = Path(__file__).resolve().parent
@@ -42,13 +47,14 @@ class ClassroomCache(SelectivePrefetchCacheHierarchy):
         next_line = "L1I" in levels and profile not in ("stock", "stride_i", "stride_inst")
         super().__init__(enabled_levels=levels, l1i_on_inst=next_line or profile == "stride_inst", l1i_next_line=next_line,
                          l1i_size=f"{p['l1i_kib']}KiB", l1d_size=f"{p['l1d_kib']}KiB",
-                         l2_size=f"{p['l2_kib'] // p['banks']}KiB", l1d_assoc=p["assoc"])
+                         l2_size=f"{p['l2_kib'] // p['banks']}KiB", l1d_assoc=p["assoc"], l2_assoc=p["l2_assoc"])
 
     def incorporate_cache(self, board):
         super().incorporate_cache(board)
         p = self._settings
         for cache in self.l1dcaches:
             cache.mshrs = p["mshrs"]
+            cache.write_buffers = p["write_buffers"]
             cache.tag_latency = p["tag_cycles"]
             cache.data_latency = p["data_cycles"]
             cache.sequential_access = p["access"] == "sequential"
@@ -86,24 +92,47 @@ def main():
         return
     requires(isa_required=ISA.RISCV)
     freq = f"{p['clock_mhz']}MHz"
-    processor = SimpleProcessor(cpu_type=CPUTypes(p["cpu"]), num_cores=p["cores"], isa=ISA.RISCV, clk_freq=freq)
-    if lesson == "minor_pipeline":
-        core = processor.get_cores()[0].get_simobject()
-        core.fetch2ToDecodeForwardDelay = p["fetch_delay"]
-        core.decodeToExecuteForwardDelay = p["decode_delay"]
-        core.decodeInputWidth = p["minor_width"]
+    profile = case.get("processor")
+    if profile or p["cpu"] == "noncaching":
+        cls = getattr(m5.objects, profile["simobject"]) if profile else RiscvNonCachingSimpleCPU
+        cores = [BaseCPUCore(core=cls(cpu_id=i), isa=ISA.RISCV) for i in range(p["cores"])]
+        processor = BaseCPUProcessor(cores=cores, clk_freq=freq)
+        if profile:
+            print("LAB_PROCESSOR_CLASS " + ",".join(type(w.get_simobject()).__name__ for w in cores), flush=True)
+    else:
+        processor = SimpleProcessor(cpu_type=CPUTypes(p["cpu"]), num_cores=p["cores"], isa=ISA.RISCV, clk_freq=freq)
+    if p["cpu"] in ("atomic", "noncaching"):
+        for wrapper in processor.get_cores():
+            wrapper.get_simobject().width = p["atomic_width"]
+    if profile:
+        for wrapper in processor.get_cores():
+            for attr, value in profile["native"].items():
+                setattr(wrapper.get_simobject(), attr, value)
+    if p["cpu"] == "minor" and (profile or lesson in ("minor_pipeline", "cpu")):
+        for wrapper in processor.get_cores():
+            core = wrapper.get_simobject()
+            core.fetch2ToDecodeForwardDelay = p["fetch_delay"]
+            core.decodeToExecuteForwardDelay = p["decode_delay"]
+            core.decodeInputWidth = p["minor_width"]
     if p["cpu"] == "o3":
         for wrapper in processor.get_cores():
             core = wrapper.get_simobject()
             core.instQueues[0].numEntries = p["iq"]
             core.LQEntries, core.numROBEntries = p["lq"], p["rob"]
             core.issueWidth, core.commitWidth = p["issue_width"], p["commit_width"]
-            if lesson == "branch":
+            if profile or lesson in ("branch", "cpu"):
                 core.branchPred.conditionalBranchPred = {
                     "local": LocalBP, "tournament": TournamentBP, "tage": TAGE}[p["predictor"]]()
-    hierarchy = NoCache() if work == "hello" else ClassroomCache(p)
-    board = SimpleBoard(clk_freq=freq, processor=processor, memory=SingleChannelDDR3_1600(size="256MiB"),
-                        cache_hierarchy=hierarchy)
+    hierarchy = NoCache() if work == "hello" or p["cpu"] == "noncaching" else ClassroomCache(p)
+    if lesson in ("ram", "cache_workshop"):
+        dram = {"ddr3_1600": DDR3_1600_8x8, "ddr3_2133": DDR3_2133_8x8, "ddr4_2400": DDR4_2400_8x8}[p["dram_type"]]
+        memory = ChanneledMemory(dram, p["mem_channels"], max(64, p["cache_line_b"]), size=f"{p['ram_mib']}MiB")
+        for interface in memory.get_mem_interfaces():
+            interface.page_policy = p["page_policy"]
+    else:
+        memory = SingleChannelDDR3_1600(size="256MiB")
+    board = SimpleBoard(clk_freq=freq, processor=processor, memory=memory, cache_hierarchy=hierarchy)
+    board.cache_line_size = p["cache_line_b"]
     binary = BinaryResource(local_path=str(elf), architecture=ISA.RISCV)
     if work == "processes":
         ranks = range(p["cores"])

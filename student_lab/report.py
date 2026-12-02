@@ -1,11 +1,14 @@
 """Vector Persian reports and machine-readable measurements, generated offline."""
+from i18n import language, LocalizedCatalog, tr
 import csv
 import sys
 from html import escape
 from pathlib import Path
 
+from architecture import ARCHITECTURE_VERSION, measured
 from catalog import FIELDS, LESSONS, value_label
 from measure import METRICS
+from processors import metric_definitions, stat_key
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT/"assets/pdf-runtime.zip"))
@@ -26,51 +29,63 @@ SHORT = {"l1d_kib":"L1D (KiB)", "l1i_kib":"L1I (KiB)", "l2_kib":"L2 (KiB)",
          "cores":"هسته", "banks":"بانک", "assoc":"راه", "mshrs":"MSHR"}
 
 
+SHORT = LocalizedCatalog(SHORT)
+
+
 def fmt(val):
     if val is None:
         return "—"
     if isinstance(val, int):
-        return f"{val:,}".translate(FA)
+        return f"{val:,}".translate(FA if language() == "fa" else {})
     if isinstance(val, float):
-        return (f"{val:,.6f}".rstrip("0").rstrip(".") or "0").translate(FA)
+        return (f"{val:,.6f}".rstrip("0").rstrip(".") or "0").translate(FA if language() == "fa" else {})
     return str(val)
 
 
 def scenario(row):
-    return "  /  ".join(f"{SHORT.get(k, FIELDS[k]['label'])} = {value_label(k,v)}"
-                       for k, v in row["settings"].items()) or "تنظیمات واردشده"
+    name = row["parameters"].get("processor_name")
+    parts = [f"{SHORT.get(k, FIELDS[k]['label'])} = {name if k=='cpu' and name else value_label(k,v)}"
+             for k, v in row["settings"].items()]
+    if name and "cpu" not in row["settings"]:
+        parts.insert(0, name)
+    return "  /  ".join(parts) or tr("تنظیمات واردشده")
 
 
 def notes(result):
     key, work = result["experiment"]["lesson"], result["workload"]
     lines = []
     if work == "roi":
-        lines.append("زمان و شمارنده‌ها از حلقهٔ پیمایش داده پس از آماده‌سازی خوانده شده‌اند. وضعیت کش در شروع حلقه حفظ می‌شود. ترتیب تصادفی با بذر ثابت تولید می‌شود.")
+        lines.append(tr("زمان و شمارنده‌ها از حلقهٔ پیمایش داده پس از آماده‌سازی خوانده شده‌اند. وضعیت کش در شروع حلقه حفظ می‌شود. ترتیب تصادفی با بذر ثابت تولید می‌شود."))
     elif work == "parallel_roi":
-        lines.append("حجم کار ۶۴ KiB و سه پیمایش بین هسته‌های O3 تقسیم شده است. آمار از رسیدن آخرین هسته به WORKBEGIN تا رسیدن آخرین هسته به WORKEND ثبت می‌شود. حاصل سهم تک‌تک هسته‌ها کنترل شده است.")
-        lines.append("شتاب و بازده با زمان یک هسته برای همان الگوی دسترسی و همان ظرفیت L2 محاسبه می‌شوند.")
+        lines.append(tr("حجم کار ۶۴ KiB و سه پیمایش بین هسته‌های O3 تقسیم شده است. آمار از رسیدن آخرین هسته به WORKBEGIN تا رسیدن آخرین هسته به WORKEND ثبت می‌شود. حاصل سهم تک‌تک هسته‌ها کنترل شده است."))
+        lines.append(tr("شتاب و بازده با زمان یک هسته برای همان الگوی دسترسی و همان ظرفیت L2 محاسبه می‌شوند."))
     elif work == "memory_total":
-        lines.append("زمان از شروع شبیه‌سازی تا خروج برنامه است و مقداردهی اولیه، پیمایش ترتیبی و خروج را در بر می‌گیرد. حاصل خواندن آرایه با مقدار مورد انتظار کنترل شده است.")
+        lines.append(tr("زمان از شروع شبیه‌سازی تا خروج برنامه است و مقداردهی اولیه، پیمایش ترتیبی و خروج را در بر می‌گیرد. حاصل خواندن آرایه با مقدار مورد انتظار کنترل شده است."))
     elif work == "hello":
-        lines.append("بازه از شروع شبیه‌سازی تا خروج Hello World است. مدل یک هستهٔ TimingSimpleCPU و حافظهٔ DDR3 با ظرفیت ۲۵۶ MiB دارد.")
+        lines.append(tr("بازه از شروع شبیه‌سازی تا خروج Hello World است. این آزمایش از یک هسته، اتصال مستقیم به حافظه و DDR3 با ظرفیت ۲۵۶ MiB استفاده می‌کند."))
     else:
-        lines.append("زمان کل از شروع شبیه‌سازی تا خروج آخرین هسته اندازه‌گیری می‌شود و هزینهٔ راه‌اندازی را هم دارد. تعداد جمع‌ها در مقایسهٔ هسته‌ها ثابت است.")
-        lines.append("شتاب از تقسیم زمان یک هسته بر زمان همان کار با چند هسته به دست می‌آید. بازده برابر شتاب تقسیم بر تعداد هسته‌هاست. این دو شاخص به حالت مرجع یک‌هسته‌ای با تنظیمات برابر نیاز دارند.")
-        lines.append("در حالت چندریسمانی، ریسمان‌های POSIX فضای نشانی مشترک دارند. در حالت چندپردازشی، هر پردازه سهم خود را در فضای نشانی مستقل جمع می‌زند.")
-    if work != "hello":
-        lines.append("هر هسته کش دستور و دادهٔ خصوصی دارد. هسته‌ها از L2 و کنترلر DDR3 مشترک استفاده می‌کنند. درصد خطای L1D از تقسیم خطاهای تقاضا بر دسترسی‌های تقاضا به دست می‌آید.")
+        lines.append(tr("زمان کل از شروع شبیه‌سازی تا خروج آخرین هسته اندازه‌گیری می‌شود و هزینهٔ راه‌اندازی را هم دارد. تعداد جمع‌ها در مقایسهٔ هسته‌ها ثابت است."))
+        lines.append(tr("شتاب از تقسیم زمان یک هسته بر زمان همان کار با چند هسته به دست می‌آید. بازده برابر شتاب تقسیم بر تعداد هسته‌هاست. این دو شاخص به حالت مرجع یک‌هسته‌ای با تنظیمات برابر نیاز دارند."))
+        lines.append(tr("در حالت چندریسمانی، ریسمان‌های POSIX فضای نشانی مشترک دارند. در حالت چندپردازشی، هر پردازه سهم خود را در فضای نشانی مستقل جمع می‌زند."))
+    cpus = {r["parameters"]["cpu"] for r in result["rows"]}
+    if cpus.intersection(("atomic","noncaching")):
+        lines.append(tr("مدل‌های اتمی چرخه‌ها را با تقریب ساده حساب می‌کنند. در NonCachingSimpleCPU درخواست‌ها از کش عبور نمی‌کنند. زمان این مدل‌ها معیار سرعت یک پردازندهٔ واقعی نیست."))
+    if work != "hello" and cpus != {"noncaching"}:
+        lines.append(tr("در پیکربندی کش‌دار، هر هسته کش دستور و دادهٔ خصوصی دارد. هسته‌ها از L2 و حافظهٔ اصلی مشترک استفاده می‌کنند. درصد خطای L1D از تقسیم خطاهای تقاضا بر دسترسی‌های تقاضا به دست می‌آید."))
     if key in ("issue", "commit", "rob", "lq", "iq", "branch", "cpu"):
-        lines.append("IPC و CPI از آمار هسته خوانده می‌شوند. نمونه‌های در سقف صدور یا نهایی‌سازی از توزیع همان مرحله استخراج شده‌اند. پرشدن IQ، LQ و ROB شمار رخدادهای مرحلهٔ rename است.")
+        lines.append(tr("IPC و CPI از آمار هسته خوانده می‌شوند. نمونه‌های در سقف صدور یا نهایی‌سازی از توزیع همان مرحله استخراج شده‌اند. پرشدن IQ، LQ و ROB شمار رخدادهای مرحلهٔ rename است."))
     if key == "cacti":
-        lines.append("ضرایب CACTI 6.5 در فناوری ۳۲ نانومتر، ۳۰۰ کلوین، یک بانک و هشت راه از مدل‌های محاسبه‌شدهٔ کلاس گرفته شده‌اند. انرژی از شمار خواندن و نوشتن تقاضا در همین اجرای gem5 و نشتی در مدت حلقه به دست می‌آید. دامنهٔ این تخمین L1D است و پرکردن خط، پیش‌واکشی و نوشتن بازگشتی را کنار می‌گذارد.")
+        lines.append(tr("ضرایب CACTI 6.5 در فناوری ۳۲ نانومتر، ۳۰۰ کلوین، یک بانک و هشت راه از مدل‌های محاسبه‌شدهٔ کلاس گرفته شده‌اند. انرژی از شمار خواندن و نوشتن تقاضا در همین اجرای gem5 و نشتی در مدت حلقه به دست می‌آید. دامنهٔ این تخمین L1D است و پرکردن خط، پیش‌واکشی و نوشتن بازگشتی را کنار می‌گذارد."))
     if key == "energy":
-        lines.append("انرژی از جمع totalEnergy رتبه‌های DRAMPower و توان از averagePower به دست می‌آید. بازاجرای همسان، فرمان‌های پیش از حلقه را یک تیک پیش از صفر شدن آمار تخلیه می‌کند. دامنهٔ این مدل فقط DRAM است.")
+        lines.append(tr("انرژی از جمع totalEnergy رتبه‌های DRAMPower و توان از averagePower به دست می‌آید. بازاجرای همسان، فرمان‌های پیش از حلقه را یک تیک پیش از صفر شدن آمار تخلیه می‌کند. دامنهٔ این مدل فقط DRAM است."))
     if key == "area":
-        lines.append("مساحت بر حسب mm² برابر مجموع بایت‌های دادهٔ L1I، L1D و L2 ضرب در ۸ و مساحت فرضی هر سلول بر حسب µm²، تقسیم بر یک میلیون است. برچسب، مدار جانبی و هسته خارج از مدل هستند.")
+        lines.append(tr("مساحت بر حسب mm² برابر مجموع بایت‌های دادهٔ L1I، L1D و L2 ضرب در ۸ و مساحت فرضی هر سلول بر حسب µm²، تقسیم بر یک میلیون است. برچسب، مدار جانبی و هسته خارج از مدل هستند."))
+    if key == "ram":
+        lines.append(tr("پهنای باند خواندن از بایت‌های خوانده‌شدهٔ کانال‌ها تقسیم بر زمان به دست می‌آید. تأخیر خواندن و نرخ برخورد ردیف بر تعداد برست‌های خواندن وزن‌دهی شده‌اند. بازه شامل شروع برنامه و مقداردهی نیز هست."))
     if key == "banks" or any(r["parameters"]["banks"] > 1 for r in result["rows"]):
-        lines.append("بانک‌ها بازه‌های آدرس درهم‌تنیده، ظرفیت کل ثابت و صف‌های مستقل دارند. اندازهٔ نوار برابر ظرفیت هر بانک تقسیم بر تعداد راه‌هاست.")
+        lines.append(tr("بانک‌ها بازه‌های آدرس درهم‌تنیده، ظرفیت کل ثابت و صف‌های مستقل دارند. اندازهٔ نوار برابر ظرفیت هر بانک تقسیم بر تعداد راه‌هاست."))
     if key == "cache_timing":
-        lines.append("پارامترهای tag_latency، data_latency و sequential_access در کش کلاسیک gem5 تغییر می‌کنند. این آزمایش زمان‌بندی آرایهٔ برچسب و داده را مدل می‌کند.")
+        lines.append(tr("پارامترهای tag_latency، data_latency و sequential_access در کش کلاسیک gem5 تغییر می‌کنند. این آزمایش زمان‌بندی آرایهٔ برچسب و داده را مدل می‌کند."))
     return lines
 
 
@@ -88,38 +103,58 @@ def observation(result):
     second = others[0]
     times = (first["metrics"]["time_us"], second["metrics"]["time_us"])
     relative = round(abs(times[1]/times[0] - 1) * 100, 2)
-    change = "ثابت ماند" if times[0] == times[1] else fmt(relative) + " درصد " + ("کم شد" if times[1] < times[0] else "بیشتر شد")
-    return f"بین حالت‌های {fmt(first['case'])} و {fmt(second['case'])}، فقط {FIELDS[axis]['label']} تغییر کرد و زمان شبیه‌سازی {change}."
+    change = tr("ثابت ماند") if times[0] == times[1] else fmt(relative) + tr(" درصد ") + (tr("کم شد") if times[1] < times[0] else tr("بیشتر شد"))
+    if axis == "cpu" and result["experiment"].get("processors"):
+        return tr("بین حالت‌های {0} و {1}، با تغییر مدل پردازنده زمان شبیه‌سازی {2}.").format(fmt(first['case']), fmt(second['case']), change)
+    return tr("بین حالت‌های {0} و {1}، فقط {2} تغییر کرد و زمان شبیه‌سازی {3}.").format(fmt(first['case']), fmt(second['case']), FIELDS[axis]['label'], change)
+
+
+def localized_result(result):
+    """Regenerate classroom prose from recorded numbers and immutable profile snapshots."""
+    data = dict(result, language=language(), recorded_language=result.get("language", "fa"),
+                observation=observation(result), method=notes(result))
+    if "metric_definitions" in result:
+        profiles = result["experiment"].get("processors", {})
+        definitions = metric_definitions(profiles.values())
+        data["metric_definitions"] = {key: definitions.get(key, label)
+                                      for key, label in result["metric_definitions"].items()}
+    return data
 
 
 def chart_svg(path, result, metric):
     rows = result["rows"]
     values = [r["metrics"].get(metric) for r in rows]
-    scale = max((v for v in values if v is not None), default=0) or 1
+    numbers = [0, *(v for v in values if v is not None)]
+    low, high = min(numbers), max(numbers)
+    direction = "ltr" if language() == "en" else "rtl"
+    start, end = (30, 870) if direction == "ltr" else (870, 30)
+    brand_anchor = "end" if direction == "ltr" else "start"
+    scale = 720 / (high-low) if high != low else 0
+    zero = 30-low*scale
     height = 88 + 48 * len(rows) + 32
-    title, unit = METRICS[metric]
+    title, unit = {**METRICS, **result.get("metric_definitions", {})}[metric]
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="{height}" viewBox="0 0 900 {height}" role="img">',
            f'<title>{escape(title)} {escape(unit)}</title><rect width="100%" height="100%" fill="white"/>',
            '<g font-family="Tahoma,DejaVu Sans,sans-serif" fill="#132e35">',
-           f'<text x="870" y="34" direction="rtl" font-size="21">{escape(title)} {escape(unit)}</text>',
-           f'<text x="30" y="34" font-size="13" fill="#47616a">gem5 {escape(result["version"])}</text>']
+           f'<text x="{start}" y="34" direction="{direction}" font-size="21">{escape(title)} {escape(unit)}</text>',
+           f'<text x="{end}" y="34" text-anchor="{brand_anchor}" font-size="13" fill="#47616a">gem5 {escape(result["version"])}</text>']
     for i, (row, value) in enumerate(zip(rows, values)):
         y = 73 + i * 48
-        width = 720 * (value or 0) / scale
-        out.extend([f'<text x="870" y="{y}" direction="rtl" font-size="14">{escape(scenario(row))}</text>',
+        width = (value or 0) * scale
+        out.extend([f'<text x="{start}" y="{y}" direction="{direction}" font-size="14">{escape(scenario(row))}</text>',
                     f'<rect x="30" y="{y+9}" width="720" height="9" rx="4" fill="#edf6f3"/>',
-                    f'<rect x="30" y="{y+9}" width="{width:.2f}" height="9" rx="4" fill="#00776d"/>',
+                    f'<rect x="{zero+min(width,0):.2f}" y="{y+9}" width="{abs(width):.2f}" height="9" rx="4" fill="#00776d"/>',
                     f'<text x="870" y="{y+22}" text-anchor="end" font-size="13">{fmt(value)}</text>'])
     path.write_text("".join(out) + "</g></svg>", encoding="utf-8")
 
 
-class PersianPDF:
+class ClassroomPDF:
     def __init__(self, path, result):
         pdfmetrics.registerFont(TTFont("LabFa", str(ROOT/"assets/Classroom.ttf")))
         self.c = Canvas(str(path), pagesize=A4, pageCompression=1)
         self.w, self.h = A4
         self.result = result
-        self.c.setTitle("گزارش آزمایش gem5 | " + LESSONS[result["experiment"]["lesson"]]["title"])
+        self.c.setTitle(tr("گزارش آزمایش gem5 | ") + LESSONS[result["experiment"]["lesson"]]["title"])
         self.c.setAuthor("gem5 Classroom")
         self.page = 0
 
@@ -127,7 +162,10 @@ class PersianPDF:
         self.c.setFillColor(HexColor(color))
         self.c.roundRect(x, self.h-y-h, w, h, radius, stroke=0, fill=1)
 
-    def text(self, x, y, s, size=10, color=INK, align="right", limit=None):
+    def text(self, x, y, s, size=10, color=INK, align="right", limit=None, physical=False):
+        if language() == "en" and not physical:
+            x = self.w - x
+            align = {"left":"right", "right":"left", "center":"center"}[align]
         s = str(s)
         # ReportLab's embedded TTF receives joined glyph forms in visual order.
         display = get_display(arabic_reshaper.reshape(s))
@@ -158,7 +196,7 @@ class PersianPDF:
         self.page += 1
         self.rect(0, 0, self.w, 6, TEAL)
         self.text(38, 39, "gem5  /  CLASSROOM", 11.5, TEAL, "left")
-        self.text(self.w-38, 39, "آزمایشگاه معماری کامپیوتر", 11.5, MUTED)
+        self.text(self.w-38, 39, tr("آزمایشگاه معماری کامپیوتر"), 11.5, MUTED)
         self.rect(38, 54, self.w-76, 80, INK, 10)
         self.text(self.w-54, 88, title, 21, "#FFFFFF", limit=self.w-115)
         self.text(self.w-54, 114, sub, 10, "#C0EBE1", limit=self.w-115)
@@ -166,24 +204,175 @@ class PersianPDF:
     def footer(self):
         self.rect(38, self.h-49, self.w-76, 1, LINE)
         self.text(38, self.h-29, self.result["id"], 8.5, MUTED, "left")
-        self.text(self.w-38, self.h-29, "صفحهٔ " + fmt(self.page), 9, MUTED)
+        self.text(self.w-38, self.h-29, tr("صفحهٔ ") + fmt(self.page), 9, MUTED)
         self.c.showPage()
 
 
+def draw_architecture(pdf, picture, left, top, width):
+    """Render the editor's illustrated circuit as vector marks on the page."""
+    scale = width / picture["width"]
+    c = pdf.c
+    def box(x,y,w,h,fill,r=0):
+        pdf.rect(left+x*scale,top+y*scale,w*scale,h*scale,fill,r*scale)
+    def wire(points, color, weight):
+        pen = c.beginPath()
+        for i,(x,y) in enumerate(points):
+            px, py = left+x*scale, pdf.h-top-y*scale
+            (pen.moveTo if i == 0 else pen.lineTo)(px,py)
+        c.setStrokeColor(HexColor(color)); c.setLineWidth(weight*scale)
+        c.drawPath(pen)
+    box(0,0,picture["width"],picture["height"],"#12313B",7)
+    for edge in picture["edges"]:
+        wire(edge,"#81B9BB",2)
+        x,y = edge[-1]
+        previous = next((pt for pt in reversed(edge[:-1]) if pt!=edge[-1]),edge[0])
+        dx,dy = x-previous[0],y-previous[1]
+        distance = (dx*dx+dy*dy)**.5
+        if distance:
+            dx,dy=dx/distance,dy/distance
+            wire([(x-6*dx+3*dy,y-6*dy-3*dx),(x,y),(x-6*dx-3*dy,y-6*dy+3*dx)],"#A5DAD1",1.7)
+    for n in picture["nodes"]:
+        x,y = n["x"],n["y"]
+        on = n["key"] == picture["target"] or n.get("changed")
+        box(x,y,106,77,"#FFD68F" if on else "#577581",8)
+        border = 2.5 if on else 1
+        box(x+border,y+border,106-2*border,77-2*border,"#204452" if on else "#193744",6)
+        reading = n.get("reading")
+        art, ox, oy = (.83,22,3) if reading else (1,15,7)
+        for op in n["glyph"]:
+            if op[0] == "rect":
+                _,xx,yy,w,h,fill,r = op
+                box(x+ox+xx*art,y+oy+yy*art,w*art,h*art,fill,r*art)
+            else:
+                wire([(x+ox+xx*art,y+oy+yy*art) for xx,yy in op[1]],op[2],op[3]*art)
+        pdf.text(left+(x+53)*scale,top+(y+(45 if reading else 56))*scale,n["title"],14*scale,"#FFFFFF","center",physical=True)
+        pdf.text(left+(x+53)*scale,top+(y+(58 if reading else 70))*scale,n["value"],11*scale,"#BCD4DA","center",99*scale,physical=True)
+        if reading:
+            pdf.text(left+(x+53)*scale,top+(y+72)*scale,reading,12*scale,"#FFDEA4","center",99*scale,physical=True)
+        if on:
+            box(x+6,y+5,6,6,"#FFD68F",2)
+
+
+def architecture_pages(pdf, result):
+    doc = result["experiment"]
+    axes = list(doc["sweep"])
+    views = []
+    for field in axes or [None]:
+        first = measured(result,field)
+        views.append(first)
+        if field == "cpu" and first["reference"]:
+            baseline = next(r for r in result["rows"] if r["case"] == first["reference"]["case"])
+            for row in result["rows"]:
+                same_context = all(row["settings"][k] == baseline["settings"][k] for k in axes if k!="cpu")
+                if same_context and row["case"] not in (baseline["case"], first["selected"]["case"]):
+                    views.append(measured(result,field,row["case"]))
+    for view in views:
+        key = view["field"]
+        frames = [f for f in (view["reference"],view["selected"]) if f]
+        model = LESSONS[doc["lesson"]]
+        pdf.header(tr("تغییر در معماری"), model["title"] + "  /  " + FIELDS[key]["label"])
+        y = pdf.paragraph(pdf.w-38,157,frames[-1]["scene"]["explanation"],pdf.w-76,10.2)+5
+        for frame in frames:
+            pic = frame["scene"]
+            label = tr("حالت {0}  |  {1}  |  {2}  {3} {4}").format(fmt(frame['case']), pic['part'], FIELDS[key]['label'], pic['value'], pic['unit'])
+            pdf.text(pdf.w-38,y+12,label,11,TEAL,limit=pdf.w-76)
+            width = pdf.w-76
+            draw_architecture(pdf,pic,38,y+21,width)
+            y += 34+width*pic["height"]/pic["width"]
+        if len(frames) == 2:
+            text = tr("اندازه‌گیری در حالت‌های {0} و {1}.").format(fmt(frames[0]['case']), fmt(frames[1]['case']))
+            if key!="cpu" or not doc.get("processors"):
+                text += tr(" سایر تنظیمات مقایسه یکسان‌اند.")
+        else:
+            text = tr("اندازه‌گیری این حالت در همان بازهٔ آماری آزمایش.")
+        text += tr(" عددهای طلایی روی قطعه‌ها از آمار همین حالت‌اند.")
+        y = pdf.paragraph(pdf.w-38,y+14,text,pdf.w-76,9.7)+3
+        if view["finding"]:
+            y = pdf.paragraph(pdf.w-38,y+7,view["finding"],pdf.w-76,9.5)+3
+        headers = [tr("تغییر"), tr("مقدار انتخابی"), tr("مقدار مرجع"), tr("شاخص اندازه‌گیری")] if len(frames)==2 else [tr("مقدار"), tr("شاخص اندازه‌گیری")]
+        col = (pdf.w-76)/len(headers)
+        pdf.rect(38,y,pdf.w-76,25,PAPER,4)
+        for i,label in enumerate(headers):
+            pdf.text(38+(i+.5)*col,y+17,label,9,TEAL,"center")
+        y += 25
+        for metric in view["evidence"]:
+            v, old = metric["value"], metric["before"]
+            unit = metric["unit"]
+            label = metric["label"] + (f" ({unit})" if unit else "")
+            delta = "—" if old is None or v is None else fmt(abs(v-old))+(tr(" واحد درصد ") if unit=="%" else " ")+(tr("افزایش") if v>old else tr("کاهش") if v<old else tr("تغییر"))
+            values = [delta,fmt(v),fmt(old),label] if len(frames)==2 else [fmt(v),label]
+            for i,val in enumerate(values):
+                pdf.text(38+(i+.5)*col,y+16,val,9.3,INK,"center",col-6)
+            pdf.rect(38,y+22,pdf.w-76,.6,LINE)
+            y += 23
+        pdf.footer()
+
+
+def processor_pages(pdf, result):
+    for ident, profile in result["experiment"].get("processors", {}).items():
+        rows = [r for r in result["rows"] if r["parameters"].get("processor_id") == ident]
+        counters = profile["counters"]
+        for begin in range(0, len(rows), 8):
+            pdf.header(profile["name"], tr("شناسنامهٔ پردازنده  /  RISC-V"))
+            pdf.text(pdf.w-38, 163, tr("کلاس اجراشده در gem5"), 12, TEAL)
+            pdf.text(38, 163, profile["simobject"], 12, INK, "left", 290)
+            pdf.text(38, 181, ident[-10:], 8.5, MUTED, "left")
+            y = pdf.paragraph(pdf.w-38, 202, tr("مقدارهای ذخیره‌شده در مدل. اگر پارامتری روی محور مقایسه باشد، مقدار همان حالت اعمال می‌شود."), pdf.w-76)
+            entries = [(FIELDS[k]["label"], f"{value_label(k,v)} {FIELDS[k]['unit']}".strip()) for k,v in profile["parameters"].items()]
+            entries += [(k,str(v)) for k,v in profile["native"].items()]
+            for i,(label,val) in enumerate(entries):
+                if i and i%40 == 0:
+                    pdf.footer()
+                    pdf.header(profile["name"], tr("ادامهٔ تنظیمات کلاس پردازنده"))
+                    y = 172
+                x = pdf.w-38-268*(i%2)
+                yy = y+20*((i%40)//2)
+                pdf.text(x, yy, label, 9.5, MUTED, limit=171)
+                pdf.text(x-180, yy, val, 9.5, TEAL, "right", 60)
+            on_page = (len(entries)-1)%40+1 if entries else 0
+            y += 20*((on_page+1)//2)+29
+            if y+135+24*min(len(rows)-begin,8)>pdf.h-68:
+                pdf.footer()
+                pdf.header(profile["name"], tr("اندازه‌گیری هستهٔ صفر"))
+                y = 169
+            pdf.text(pdf.w-38, y, tr("شمارنده‌های انتخابی هستهٔ صفر"), 13)
+            y += 15
+            if not counters:
+                pdf.paragraph(pdf.w-38,y+12,tr("برای این مدل شمارندهٔ افزوده‌ای انتخاب نشده است."),pdf.w-76)
+            else:
+                for idx, stat in enumerate(counters, 1):
+                    pdf.text(pdf.w-38,y+12,f"{fmt(idx)}  ·  {stat}",9.5,TEAL,limit=pdf.w-76)
+                    y += 18
+                y += 12
+                col = (pdf.w-76)/(1+len(counters))
+                pdf.rect(38,y,pdf.w-76,26,PAPER,4)
+                for i,label in enumerate([tr("حالت"), *[tr("شمارندهٔ ")+fmt(j+1) for j in range(len(counters))]]):
+                    pdf.text(pdf.w-38-(i+.5)*col,y+17,label,9,TEAL,"center",col-5)
+                y += 26
+                for row in rows[begin:begin+8]:
+                    for i,value in enumerate([row["case"], *[row["metrics"].get(stat_key(s)) for s in counters]]):
+                        pdf.text(pdf.w-38-(i+.5)*col,y+16,fmt(value),10,INK,"center",col-5)
+                    pdf.rect(38,y+22,pdf.w-76,.6,LINE)
+                    y += 24
+                pdf.paragraph(pdf.w-38,y+20,tr("خط تیره یعنی gem5 در بازهٔ این حالت مقدار عددی برای آن شمارنده منتشر نکرده است."),pdf.w-76,9.5)
+            pdf.footer()
+
+
 def write_pdf(path, result):
-    pdf = PersianPDF(path, result)
+    pdf = ClassroomPDF(path, result)
     model = LESSONS[result["experiment"]["lesson"]]
     rows = result["rows"]
     focus = model["metrics"]
     size = 6
+    architecture_pages(pdf, result)
     peak = max(r["metrics"]["time_us"] for r in rows)
     for begin in range(0, len(rows), size):
         batch = rows[begin:begin+size]
         pdf.header(model["title"], model["question"])
-        pdf.text(pdf.w-38, 159, "مقایسهٔ زمان شبیه‌سازی", 14)
-        scope = {"roi":"حلقهٔ اصلی", "parallel_roi":"حلقهٔ مشترک هسته‌ها"}.get(result["workload"], "کل برنامه")
+        pdf.text(pdf.w-38, 159, tr("مقایسهٔ زمان شبیه‌سازی"), 14)
+        scope = {"roi":tr("حلقهٔ اصلی"), "parallel_roi":tr("حلقهٔ مشترک هسته‌ها")}.get(result["workload"], tr("کل برنامه"))
         pdf.text(38, 159, "gem5 " + result["version"] + "  ·  RISC-V", 9.5, TEAL, "left")
-        pdf.text(pdf.w-38, 181, f"بازهٔ اندازه‌گیری {scope}    |    واحد میکروثانیه    |    تعداد حالت‌ها {fmt(len(rows))}", 9.6, MUTED)
+        pdf.text(pdf.w-38, 181, tr("بازهٔ اندازه‌گیری {0}    |    واحد میکروثانیه    |    تعداد حالت‌ها {1}").format(scope, fmt(len(rows))), 9.6, MUTED)
         y = 205
         for row in batch:
             time_us = row["metrics"]["time_us"]
@@ -193,14 +382,14 @@ def write_pdf(path, result):
             pdf.rect(38, y+7, (pdf.w-76)*time_us/peak, 5, TEAL, 2)
             y += 37
         y += 19
-        pdf.text(pdf.w-38, y, "شمارنده‌های همین بازه", 14)
+        pdf.text(pdf.w-38, y, tr("شمارنده‌های همین بازه"), 14)
         y += 12
         columns = list(reversed(focus)) + [None]
         step = (pdf.w-76)/len(columns)
         pdf.rect(38, y, pdf.w-76, 38, PAPER, 4)
         for i,k in enumerate(columns):
             cx = 38 + (i+.5)*step
-            label, unit = METRICS[k] if k else ("حالت", "")
+            label, unit = METRICS[k] if k else (tr("حالت"), "")
             pdf.text(cx, y+16, label, 9.8, TEAL, "center", step-6)
             if unit:
                 pdf.text(cx, y+30, unit, 8.7, MUTED, "center")
@@ -215,13 +404,14 @@ def write_pdf(path, result):
             pdf.rect(38, y+12, pdf.w-76, 52, PAPER, 5)
             pdf.paragraph(pdf.w-48, y+31, result["observation"], pdf.w-96, 10.1)
         else:
-            pdf.text(pdf.w-38, y+31, "شرایط ثابت و روش محاسبه در صفحهٔ پایانی آمده‌اند.", 9.5, MUTED)
+            pdf.text(pdf.w-38, y+31, tr("شرایط ثابت و روش محاسبه در صفحهٔ پایانی آمده‌اند."), 9.5, MUTED)
         pdf.footer()
-    pdf.header("روش آزمایش و تنظیمات", model["title"])
+    processor_pages(pdf, result)
+    pdf.header(tr("روش آزمایش و تنظیمات"), model["title"])
     y = 163
     for line in notes(result):
         y = pdf.paragraph(pdf.w-40, y, line, pdf.w-82) + 8
-    pdf.text(pdf.w-38, y+10, "تنظیمات ثابت", 14, TEAL)
+    pdf.text(pdf.w-38, y+10, tr("تنظیمات ثابت"), 14, TEAL)
     y += 25
     sweep = result["experiment"]["sweep"]
     params = {k:v for k,v in model["base"].items() if k not in sweep}
@@ -233,6 +423,12 @@ def write_pdf(path, result):
     for k in fixed:
         if k not in sweep and len({r["parameters"][k] for r in rows}) == 1:
             params.setdefault(k, full[k])
+    cpus = {row["parameters"]["cpu"] for row in rows}
+    availability = model.get("availability", {})
+    params = {k:v for k,v in params.items() if k not in availability or cpus.issubset(availability[k])}
+    if result["experiment"].get("processors"):
+        effective = lambda r,k: r["parameters"].get("processor_name",r["parameters"][k]) if k=="cpu" else r["parameters"][k]
+        params = {k:effective(rows[0],k) for k in params if len({effective(r,k) for r in rows})==1}
     for i,(k,v) in enumerate(params.items()):
         col = i % 2
         x = pdf.w-38-col*262
@@ -243,23 +439,37 @@ def write_pdf(path, result):
         pdf.text(x-246, baseline, f"{val} {FIELDS[k]['unit']}".strip(), 9.2, TEAL, "left", 88)
         pdf.rect(x-246, baseline+6, 246, .5, LINE)
     y += ((len(params)+1)//2)*23 + 20
-    pdf.text(pdf.w-38, y, "اثر انگشت برنامهٔ مهمان  /  SHA-256", 9.8, MUTED)
+    pdf.text(pdf.w-38, y, tr("اثر انگشت برنامهٔ مهمان  /  SHA-256"), 9.8, MUTED)
     pdf.text(38, y+20, result["guest_sha256"], 9, INK, "left")
     pdf.footer()
     pdf.c.save()
 
 
 def make_reports(directory, result):
+    result["architecture_version"] = ARCHITECTURE_VERSION
     result["observation"] = observation(result)
     rows = result["rows"]
     keys = list(dict.fromkeys(k for row in rows for k in row["metrics"]))
     params = list(result["experiment"]["parameters"])
+    profiles = result["experiment"].get("processors", {})
+    used = [profiles[i] for i in dict.fromkeys(r["parameters"].get("processor_id") for r in rows) if i]
+    params = list(dict.fromkeys([*params, *(k for profile in used for k in profile["parameters"])]))
+    native = list(dict.fromkeys(k for profile in used for k in profile["native"]))
+    stat_headers = {stat_key(s):"core0."+s for profile in used for s in profile["counters"]}
     with (directory/"measurements.csv").open("w", newline="", encoding="utf-8-sig") as f:
-        writer = csv.DictWriter(f, fieldnames=["case", *params, *keys])
+        metadata = ["processor_id", "processor_name", "processor_class"] if used else []
+        writer = csv.DictWriter(f, fieldnames=["case", *metadata, *params, *("simobject."+k for k in native), *(stat_headers.get(k,k) for k in keys)])
         writer.writeheader()
         for row in rows:
-            writer.writerow({"case": row["case"], **{k: row["parameters"][k] for k in params}, **row["metrics"]})
-    for metric in LESSONS[result["experiment"]["lesson"]]["metrics"]:
+            p = row["parameters"]
+            meta = {k:p.get(k, "") for k in metadata}
+            if meta.get("processor_name","").startswith(("=", "+", "-", "@")):
+                meta["processor_name"] = "'"+meta["processor_name"]
+            values = {k: p[k] for k in params}
+            for key, value in profiles.get(p.get("processor_id"), {}).get("native", {}).items():
+                values["simobject."+key] = value
+            writer.writerow({"case": row["case"], **meta, **values, **{stat_headers.get(k,k):v for k,v in row["metrics"].items()}})
+    for metric in [*LESSONS[result["experiment"]["lesson"]]["metrics"], *result.get("metric_definitions", {})]:
         chart_svg(directory/("chart-"+metric+".svg"), result, metric)
     write_pdf(directory/"report.pdf", result)
 

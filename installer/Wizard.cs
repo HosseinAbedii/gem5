@@ -19,16 +19,17 @@ namespace Gem5Classroom {
         private readonly WindowsHost host;
         private readonly bool openBrowser;
         private bool busy, initialized, forceTests;
+        internal bool SwitchLanguage { get; private set; }
         private string pending = "", url = "", enginePath = "";
 
         private static Label TextLabel(string value, Font font, Color color) {
             return new Label { Text = value, Font = font, ForeColor = color, AutoSize = false, Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleLeft, RightToLeft = RightToLeft.Yes, UseMnemonic = false };
+                TextAlign = ContentAlignment.MiddleLeft, RightToLeft = Language.English ? RightToLeft.No : RightToLeft.Yes, UseMnemonic = false };
         }
         private void BodyLabel(Label label, float size, bool bold) {
             label.Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular);
             label.ForeColor = ink; label.Dock = DockStyle.Fill; label.TextAlign = ContentAlignment.MiddleLeft;
-            label.RightToLeft = RightToLeft.Yes; label.UseMnemonic = false;
+            label.RightToLeft = Language.English ? RightToLeft.No : RightToLeft.Yes; label.UseMnemonic = false;
         }
         private void ButtonStyle(Button button, string name, bool fill) {
             button.Text = name; button.AutoSize = true; button.MinimumSize = new Size(92, 40);
@@ -39,7 +40,7 @@ namespace Gem5Classroom {
         }
         public Wizard(bool autoOpen, bool force) {
             openBrowser = autoOpen; forceTests = force;
-            Text = "راه‌انداز آزمایشگاه gem5"; StartPosition = FormStartPosition.CenterScreen;
+            Text = Language.T("راه‌انداز آزمایشگاه gem5"); StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.Dpi; BackColor = Color.White;
             ClientSize = new Size(820, 500); MinimumSize = new Size(760, 500);
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
@@ -50,21 +51,29 @@ namespace Gem5Classroom {
             foreach (int n in new[] { 70, 38, 48, 48, 48, 48 }) side.RowStyles.Add(new RowStyle(SizeType.Absolute, n));
             side.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             side.Controls.Add(TextLabel("gem5", new Font("Segoe UI", 30, FontStyle.Bold), Color.White), 0, 0);
-            side.Controls.Add(TextLabel("آزمایشگاه معماری کامپیوتر", Font, Color.FromArgb(184, 218, 210)), 0, 1);
-            string[] names = { "۱   آماده‌سازی محیط", "۲   پیدا کردن یا نصب gem5", "۳   آزمایش صحت اجرا", "۴   ورود به آزمایشگاه" };
+            side.Controls.Add(TextLabel(Language.T("آزمایشگاه معماری کامپیوتر"), Font, Color.FromArgb(184, 218, 210)), 0, 1);
+            string[] names = { Language.T("۱   آماده‌سازی محیط"), Language.T("۲   پیدا کردن یا نصب gem5"), Language.T("۳   آزمایش صحت اجرا"), Language.T("۴   ورود به آزمایشگاه") };
             for (int i = 0; i < names.Length; i++) {
                 stages[i] = TextLabel(names[i], new Font("Segoe UI", 11), Color.FromArgb(189, 210, 210));
                 side.Controls.Add(stages[i], 0, i + 2);
             }
+            var languageButton = new Button();
+            ButtonStyle(languageButton, Language.English ? "فارسی" : "English", false);
+            languageButton.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+            languageButton.Click += (sender, e) => {
+                if (busy) return;
+                SwitchLanguage = true; Language.English = !Language.English; Close();
+            };
+            side.Controls.Add(languageButton, 0, 6);
             var body = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24, 20, 24, 16), ColumnCount = 1, RowCount = 9 };
             layout.Controls.Add(body, 0, 0);
             foreach (int n in new[] { 69, 45, 50, 37, 23 }) body.RowStyles.Add(new RowStyle(SizeType.Absolute, n));
             body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             foreach (int n in new[] { 38, 56, 32 }) body.RowStyles.Add(new RowStyle(SizeType.Absolute, n));
-            BodyLabel(heading, 21, true); heading.Text = "راه‌اندازی آزمایشگاه"; body.Controls.Add(heading, 0, 0);
-            BodyLabel(message, 12, true); message.Text = "بررسی محیط ویندوز"; body.Controls.Add(message, 0, 1);
-            var platform = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
-            var system = TextLabel("توزیع WSL", Font, ink); system.Dock = DockStyle.None; system.Size = new Size(90, 34);
+            BodyLabel(heading, 21, true); heading.Text = Language.T("راه‌اندازی آزمایشگاه"); body.Controls.Add(heading, 0, 0);
+            BodyLabel(message, 12, true); message.Text = Language.T("بررسی محیط ویندوز"); body.Controls.Add(message, 0, 1);
+            var platform = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = Language.English ? FlowDirection.LeftToRight : FlowDirection.RightToLeft, WrapContents = false };
+            var system = TextLabel(Language.T("توزیع WSL"), Font, ink); system.Dock = DockStyle.None; system.Size = new Size(90, 34);
             distro.DropDownStyle = ComboBoxStyle.DropDownList; distro.Width = 205; distro.Margin = new Padding(6, 6, 0, 0);
             platform.Controls.Add(system); platform.Controls.Add(distro); body.Controls.Add(platform, 0, 2);
             progress.Dock = DockStyle.Bottom; progress.Height = 8; progress.Maximum = 6; body.Controls.Add(progress, 0, 3);
@@ -73,16 +82,16 @@ namespace Gem5Classroom {
             link.Dock = DockStyle.Fill; link.TextAlign = ContentAlignment.MiddleRight; link.RightToLeft = RightToLeft.No;
             link.Font = new Font("Consolas", 13, FontStyle.Bold); link.LinkColor = teal; link.Click += (s, e) => Open();
             body.Controls.Add(link, 0, 6);
-            var actions = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Dock = DockStyle.Fill };
-            ButtonStyle(primary, "نصب و بررسی", true); ButtonStyle(copy, "کپی لینک", false); ButtonStyle(retest, "تکرار تست‌ها", false);
+            var actions = new FlowLayoutPanel { FlowDirection = Language.English ? FlowDirection.LeftToRight : FlowDirection.RightToLeft, WrapContents = false, Dock = DockStyle.Fill };
+            ButtonStyle(primary, Language.T("نصب و بررسی"), true); ButtonStyle(copy, Language.T("کپی لینک"), false); ButtonStyle(retest, Language.T("تکرار تست‌ها"), false);
             actions.Controls.Add(primary); actions.Controls.Add(copy); actions.Controls.Add(retest); body.Controls.Add(actions, 0, 7);
-            log.Text = "مشاهدهٔ گزارش نصب"; log.UseVisualStyleBackColor = true; log.FlatStyle = FlatStyle.Flat;
+            log.Text = Language.T("مشاهدهٔ گزارش نصب"); log.UseVisualStyleBackColor = true; log.FlatStyle = FlatStyle.Flat;
             log.FlatAppearance.BorderSize = 0; log.AutoSize = true; log.Anchor = AnchorStyles.Left;
             log.ForeColor = teal; log.Cursor = Cursors.Hand; body.Controls.Add(log, 0, 8);
             copy.Visible = retest.Visible = false; primary.Enabled = false;
             host = new WindowsHost(Post, true);
             log.Click += (s, e) => { if (File.Exists(host.Log)) Process.Start("notepad.exe", WindowsHost.Quote(host.Log)); };
-            copy.Click += (s, e) => { try { Clipboard.SetText(url); detail.Text = "لینک آزمایشگاه کپی شد."; } catch (Exception ex) { detail.Text = ex.Message; } };
+            copy.Click += (s, e) => { try { Clipboard.SetText(url); detail.Text = Language.T("لینک آزمایشگاه کپی شد."); } catch (Exception ex) { detail.Text = ex.Message; } };
             primary.Click += async (s, e) => { if (url.Length > 0) Open(); else await StartWork(); };
             retest.Click += async (s, e) => { forceTests = true; await StartWork(); };
             distro.SelectedIndexChanged += (s, e) => { if (initialized && !busy) ResetReady(); };
@@ -95,9 +104,9 @@ namespace Gem5Classroom {
             };
             FormClosing += (s, e) => {
                 if (busy && e.CloseReason == CloseReason.UserClosing &&
-                    MessageBox.Show(this, "راه‌اندازی هنوز در حال اجراست. می‌خواهید پنجره را ببندید؟", Text,
+                    MessageBox.Show(this, Language.T("راه‌اندازی هنوز در حال اجراست. می‌خواهید پنجره را ببندید؟"), Text,
                         MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2,
-                        MessageBoxOptions.RightAlign | MessageBoxOptions.RtlReading) != DialogResult.Yes) e.Cancel = true;
+                        Language.English ? (MessageBoxOptions)0 : MessageBoxOptions.RightAlign | MessageBoxOptions.RtlReading) != DialogResult.Yes) e.Cancel = true;
             };
         }
         private string Selected { get { return distro.SelectedItem as string; } }
@@ -112,10 +121,10 @@ namespace Gem5Classroom {
                 stages[i].ForeColor = i <= index ? Color.White : Color.FromArgb(163, 191, 193);
         }
         private void Welcome() {
-            message.Text = "آمادهٔ راه‌اندازی"; heading.Text = "راه‌اندازی آزمایشگاه";
-            detail.Text = host.ConnectionOnly ? "آزمایشگاه به gem5 موجود در توزیع انتخابی وصل می‌شود. پس از سه اجرای آزمایشی، لینک مرورگر آماده است." :
-                "راه‌انداز ابتدا gem5 را پیدا یا نصب می‌کند. پس از تأیید سه شبیه‌سازی، آزمایشگاه در مرورگر شما باز می‌شود.";
-            primary.Enabled = true; primary.Text = host.ConnectionOnly ? "اتصال و بررسی" : "نصب و بررسی"; Highlight(0);
+            message.Text = Language.T("آمادهٔ راه‌اندازی"); heading.Text = Language.T("راه‌اندازی آزمایشگاه");
+            detail.Text = host.ConnectionOnly ? Language.T("آزمایشگاه به gem5 موجود در توزیع انتخابی وصل می‌شود. پس از سه اجرای آزمایشی، لینک مرورگر آماده است.") :
+                Language.T("راه‌انداز ابتدا gem5 را پیدا یا نصب می‌کند. پس از تأیید سه شبیه‌سازی، آزمایشگاه در مرورگر شما باز می‌شود.");
+            primary.Enabled = true; primary.Text = host.ConnectionOnly ? Language.T("اتصال و بررسی") : Language.T("نصب و بررسی"); Highlight(0);
         }
         private void ResetReady() {
             url = ""; pending = ""; enginePath = ""; link.Text = ""; copy.Visible = retest.Visible = false;
@@ -138,21 +147,21 @@ namespace Gem5Classroom {
         private void Open() {
             if (url.Length == 0) return;
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
-            catch (Exception) { detail.Text = "لینک زیر را کپی کنید و در مرورگر باز کنید."; }
+            catch (Exception) { detail.Text = Language.T("لینک زیر را کپی کنید و در مرورگر باز کنید."); }
         }
         private void Failed(Exception ex) {
-            heading.Text = "ادامهٔ راه‌اندازی"; message.Text = "راه‌اندازی کامل نشد"; detail.Text = ex.Message;
-            primary.Enabled = true; primary.Text = "تلاش دوباره"; host.Record(ex.ToString());
+            heading.Text = Language.T("ادامهٔ راه‌اندازی"); message.Text = Language.T("راه‌اندازی کامل نشد"); detail.Text = ex.Message;
+            primary.Enabled = true; primary.Text = Language.T("تلاش دوباره"); host.Record(ex.ToString());
         }
         private bool ChooseEngine() {
-            using (var dialog = new Form { Text = "مسیر نصب gem5", StartPosition = FormStartPosition.CenterParent,
+            using (var dialog = new Form { Text = Language.T("مسیر نصب gem5"), StartPosition = FormStartPosition.CenterParent,
                     FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
                     ClientSize = new Size(540, 148), Font = Font, AutoScaleMode = AutoScaleMode.Dpi }) {
-                var label = new Label { Text = "مسیر کامل gem5.opt یا پوشهٔ ساخت در لینوکس", RightToLeft = RightToLeft.Yes,
+                var label = new Label { Text = Language.T("مسیر کامل gem5.opt یا پوشهٔ ساخت در لینوکس"), RightToLeft = Language.English ? RightToLeft.No : RightToLeft.Yes,
                     TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(16, 10, 508, 30) };
                 var input = new TextBox { Text = enginePath, Bounds = new Rectangle(16, 48, 508, 32) };
-                var ok = new Button { Text = "اتصال", DialogResult = DialogResult.OK, Bounds = new Rectangle(422, 94, 102, 36) };
-                var cancel = new Button { Text = "بازگشت", DialogResult = DialogResult.Cancel, Bounds = new Rectangle(308, 94, 102, 36) };
+                var ok = new Button { Text = Language.T("اتصال"), DialogResult = DialogResult.OK, Bounds = new Rectangle(422, 94, 102, 36) };
+                var cancel = new Button { Text = Language.T("بازگشت"), DialogResult = DialogResult.Cancel, Bounds = new Rectangle(308, 94, 102, 36) };
                 dialog.Controls.AddRange(new Control[] { label, input, ok, cancel }); dialog.AcceptButton = ok; dialog.CancelButton = cancel;
                 if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(input.Text)) return false;
                 enginePath = input.Text.Trim(); return true;
@@ -169,23 +178,23 @@ namespace Gem5Classroom {
                 }
                 if (pending == "wsl" || pending == "convert" || pending == "account") {
                     string action = pending; pending = "";
-                    message.Text = action == "account" ? "ساخت حساب Ubuntu" : "آماده‌سازی WSL";
-                    detail.Text = action == "account" ? "در پنجرهٔ Ubuntu نام کاربری و گذرواژه را انتخاب کنید." : "در صورت نمایش، درخواست مجوز ویندوز را تأیید کنید.";
+                    message.Text = action == "account" ? Language.T("ساخت حساب Ubuntu") : Language.T("آماده‌سازی WSL");
+                    detail.Text = action == "account" ? Language.T("در پنجرهٔ Ubuntu نام کاربری و گذرواژه را انتخاب کنید.") : Language.T("در صورت نمایش، درخواست مجوز ویندوز را تأیید کنید.");
                     await Task.Run(() => host.PrepareWindows(action, chosen));
-                    if (action == "account") { primary.Text = "ادامه"; return; }
+                    if (action == "account") { primary.Text = Language.T("ادامه"); return; }
                     await LoadDistros(); chosen = Selected; distro.Enabled = false;
                 } else if (pending == "restart") { pending = ""; await LoadDistros(); chosen = Selected; distro.Enabled = false; }
                 bool verifyAgain = forceTests; forceTests = false;
-                heading.Text = "راه‌اندازی آزمایشگاه";
+                heading.Text = Language.T("راه‌اندازی آزمایشگاه");
                 url = await Task.Run(() => host.Run(chosen, verifyAgain, enginePath));
-                heading.Text = "آزمایشگاه آماده است"; message.Text = "هر سه تست سلامت تأیید شد";
-                detail.Text = "برای ورود از دکمهٔ زیر استفاده کنید. همین نشانی روی این رایانه در مرورگر باز می‌شود.";
-                link.Text = url; primary.Text = "باز کردن آزمایشگاه"; copy.Visible = retest.Visible = true;
+                heading.Text = Language.T("آزمایشگاه آماده است"); message.Text = Language.T("هر سه تست سلامت تأیید شد");
+                detail.Text = Language.T("برای ورود از دکمهٔ زیر استفاده کنید. همین نشانی روی این رایانه در مرورگر باز می‌شود.");
+                link.Text = url; primary.Text = Language.T("باز کردن آزمایشگاه"); copy.Visible = retest.Visible = true;
                 progress.Value = 6; Highlight(3); if (openBrowser) Open();
             } catch (NextAction ex) {
-                pending = ex.Action; message.Text = pending == "engine" ? "اتصال به gem5 موجود" : "آماده‌سازی ویندوز و Ubuntu"; detail.Text = ex.Message;
-                primary.Text = pending == "wsl" ? "نصب WSL و Ubuntu" : pending == "convert" ? "تبدیل به WSL 2" :
-                    pending == "account" ? "باز کردن Ubuntu" : pending == "engine" ? "معرفی مسیر gem5" : "بررسی دوباره";
+                pending = ex.Action; message.Text = pending == "engine" ? Language.T("اتصال به gem5 موجود") : Language.T("آماده‌سازی ویندوز و Ubuntu"); detail.Text = ex.Message;
+                primary.Text = pending == "wsl" ? Language.T("نصب WSL و Ubuntu") : pending == "convert" ? Language.T("تبدیل به WSL 2") :
+                    pending == "account" ? Language.T("باز کردن Ubuntu") : pending == "engine" ? Language.T("معرفی مسیر gem5") : Language.T("بررسی دوباره");
             } catch (Exception ex) { Failed(ex); }
             finally { busy = false; primary.Enabled = true; distro.Enabled = distro.Items.Count > 1; }
         }
@@ -193,6 +202,7 @@ namespace Gem5Classroom {
 
     internal static class Program {
         [STAThread] private static int Main(string[] args) {
+            Language.Select(args);
             if (args.Contains("--headless")) {
                 WindowsHost host = null;
                 try {
@@ -201,7 +211,12 @@ namespace Gem5Classroom {
                 } catch (Exception ex) { if (host != null) host.Record(ex.ToString()); return 1; }
             }
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Wizard(!args.Contains("--no-browser"), args.Contains("--retest"))); return 0;
+            while (true) {
+                using (var wizard = new Wizard(!args.Contains("--no-browser"), args.Contains("--retest"))) {
+                    Application.Run(wizard);
+                    if (!wizard.SwitchLanguage) return 0;
+                }
+            }
         }
     }
 }
