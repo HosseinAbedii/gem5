@@ -1,0 +1,1 @@
+{"version":1,"lesson":"processes","parameters":{"cores":1,"data_kib":64,"passes":3,"clock_mhz":1000,"l1d_kib":32,"l2_kib":256,"banks":1,"l1i_kib":32,"prefetch":"id","cpu":"timing","l3_kib":0,"l3_assoc":16,"l3_cycles":24,"l3_mshrs":32,"l3_replacement":"lru"},"sweep":{"cores":[1,2,4]}}

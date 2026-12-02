@@ -1,131 +1,58 @@
-(() => {
-  const root = document.documentElement;
-  const nav = document.querySelector("#preview-nav");
-  const tabs = Array.from(nav.querySelectorAll("[data-view]"));
-  const languageSwitch = document.querySelector("#language-switch");
-  const translatedText = Array.from(document.querySelectorAll("[data-en]"), (element) => ({
-    element,
-    fa: element.textContent,
-    en: element.dataset.en,
-  }));
+"use strict";
 
-  const views = tabs.map((tab) => {
-    const id = tab.dataset.view;
-    const panel = document.getElementById(id);
-    const image = panel.querySelector("img");
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-controls", id);
-    panel.setAttribute("role", "tabpanel");
-    panel.setAttribute("aria-labelledby", tab.id);
-    return {
-      id,
-      tab,
-      panel,
-      image,
-      mobile: panel.querySelector("source"),
-      fullImageLink: panel.querySelector(".image-link"),
-      alt: { fa: image.alt, en: image.dataset.enAlt },
-    };
-  });
+const classroomDemo = (() => {
+  const pending = new Map();
+  const base = new URL("./", location.href);
 
-  function selectView(id) {
-    for (const view of views) {
-      const current = view.id === id;
-      view.tab.setAttribute("aria-selected", String(current));
-      view.tab.tabIndex = current ? 0 : -1;
-      view.panel.hidden = !current;
+  async function load(path) {
+    const url = new URL("demo-data/" + labLanguage + "/" + path + ".json", base);
+    if (!pending.has(url.href)) {
+      pending.set(url.href, fetch(url).then(response => {
+        if (!response.ok) throw Error(translateUI("نمونه پیدا نشد."));
+        return response.json();
+      }).catch(error => {
+        pending.delete(url.href);
+        throw error;
+      }));
+    }
+    return pending.get(url.href);
+  }
+
+  function resultPath(id, name) {
+    return new URL("demo-data/" + labLanguage + "/runs/" + id + "/" + name, base).href;
+  }
+
+  async function request(path, data) {
+    if (path === "/api/info") return load("info");
+    if (path === "/api/runs") return load("runs");
+    if (path === "/api/architecture" || path === "/api/validate") {
+      const experiment = path.endsWith("validate") ? data : data?.experiment;
+      if (!/^[a-z0-9_]+$/.test(experiment?.lesson ?? "")) throw Error(translateUI("نمونه پیدا نشد."));
+      const model = await load("models/" + experiment.lesson);
+      if (path.endsWith("validate")) return {experiment:model.experiment, count:model.cases.length};
+      const index = data.case ?? 1;
+      const field = data.field || model.field;
+      const picture = model.scenes[field]?.[index - 1];
+      if (!picture) throw Error(translateUI("نمونه پیدا نشد."));
+      return {scene:{...picture, internals:model.internals[picture.internals]}, cases:model.cases, case:index};
+    }
+    const match = /^\/api\/runs\/([a-z0-9_]+)(\/architecture)?$/.exec(path);
+    if (match) {
+      const run = await load("runs/" + match[1] + "/result");
+      if (!match[2]) return run;
+      const scenes = await load("runs/" + match[1] + "/architecture");
+      const picture = scenes[data.field || run.default_field]?.[String(data.case ?? "default")];
+      if (!picture) throw Error(translateUI("نمونه پیدا نشد."));
+      return picture;
+    }
+    throw Error(translateUI("اجرای واقعی از طریق ویزارد روی کامپیوتر شما انجام می‌شود."));
+  }
+
+  function freezeInputs() {
+    for (const control of document.querySelectorAll("#form-pane select, #form-pane input, #cpu-controls select, #cpu-controls input")) {
+      control.disabled = true;
     }
   }
 
-  function showView(id, focusTab = false) {
-    const view = views.find((item) => item.id === id);
-    if (!view) return;
-    if (location.hash !== "#" + id) {
-      history.pushState(null, "", "#" + id);
-    }
-    selectView(id);
-    if (focusTab) view.tab.focus();
-  }
-
-  const mobileViewport = matchMedia("(max-width: 40rem)");
-  const navLabels = { fa: nav.getAttribute("aria-label"), en: nav.dataset.enLabel };
-  const pageTitles = {
-    fa: document.title,
-    en: "Computer Architecture Lab demo | gem5 Lab",
-  };
-
-  function updateFullImageLinks() {
-    for (const view of views) {
-      view.fullImageLink.href = mobileViewport.matches ? view.mobile.srcset : view.image.src;
-    }
-  }
-
-  function setLanguage(language) {
-    root.lang = language;
-    root.dir = language === "en" ? "ltr" : "rtl";
-    document.title = pageTitles[language];
-    for (const item of translatedText) item.element.textContent = item[language];
-    nav.setAttribute("aria-label", navLabels[language]);
-    for (const view of views) {
-      view.image.alt = view.alt[language];
-      view.mobile.srcset = "./screens/" + language + "-" + view.id + "-mobile.webp";
-      view.image.src = "./screens/" + language + "-" + view.id + ".webp";
-    }
-    updateFullImageLinks();
-    languageSwitch.lang = language === "en" ? "fa" : "en";
-    languageSwitch.textContent = language === "en" ? "فا" : "en";
-    languageSwitch.setAttribute("aria-label", language === "en" ? "تغییر زبان به فارسی" : "Switch to English");
-  }
-
-  function restoreRoute() {
-    const language = new URLSearchParams(location.search).get("lang") === "en" ? "en" : "fa";
-    if (root.lang !== language) setLanguage(language);
-    const id = location.hash.slice(1);
-    if (views.some((view) => view.id === id)) selectView(id);
-    if (!id) selectView("cpu");
-  }
-
-  nav.setAttribute("role", "tablist");
-  tabs.forEach((tab, index) => {
-    tab.addEventListener("click", (event) => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      showView(tab.dataset.view);
-    });
-
-    tab.addEventListener("keydown", (event) => {
-      const step = root.dir === "rtl" ? -1 : 1;
-      const next = {
-        ArrowRight: index + step,
-        ArrowLeft: index - step,
-        Home: 0,
-        End: tabs.length - 1,
-      }[event.key];
-      if (event.key === " ") {
-        event.preventDefault();
-        showView(tab.dataset.view);
-      } else if (typeof next === "number") {
-        event.preventDefault();
-        const target = tabs[(next + tabs.length) % tabs.length];
-        showView(target.dataset.view, true);
-      }
-    });
-  });
-
-  languageSwitch.addEventListener("click", () => {
-    const next = root.lang === "en" ? "fa" : "en";
-    const url = new URL(location.href);
-    if (next === "en") url.searchParams.set("lang", "en");
-    else url.searchParams.delete("lang");
-    history.replaceState(null, "", url);
-    setLanguage(next);
-  });
-
-  root.dataset.gallery = "";
-  selectView("cpu");
-  restoreRoute();
-  updateFullImageLinks();
-  languageSwitch.hidden = false;
-  window.addEventListener("hashchange", restoreRoute);
-  mobileViewport.addEventListener("change", updateFullImageLinks);
+  return {request, resultPath, freezeInputs, samples:{"commit": true, "cpu": true, "cache": true, "ram": true, "l3": true, "minor_pipeline": true, "processes": true, "coherence": true, "energy": true}};
 })();

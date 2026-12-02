@@ -1,0 +1,1 @@
+{"version":1,"lesson":"minor_pipeline","parameters":{"pattern":"random","data_kib":64,"passes":3,"clock_mhz":1000,"fetch_delay":1,"decode_delay":1,"minor_width":2,"cpu":"minor","l3_kib":0,"l3_assoc":16,"l3_cycles":24,"l3_mshrs":32,"l3_replacement":"lru"},"sweep":{"decode_delay":[1,2,4]}}

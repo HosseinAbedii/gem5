@@ -1,0 +1,4 @@
+﻿fictional,case,commit_width,time_us,instructions,cycles,ipc,cpi,commit_full
+true,1,4,36,43200,36000,1.2,0.8333333333333334,5200
+true,2,8,27,43200,27000,1.6,0.625,1700
+true,3,16,24,43200,24000,1.8,0.5555555555555556,0

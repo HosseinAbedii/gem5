@@ -1,0 +1,1 @@
+{"version":1,"lesson":"ram","parameters":{"cpu":"timing","clock_mhz":1000,"working_kib":256,"passes":1,"l1d_kib":32,"l2_kib":64,"prefetch":"none","dram_type":"ddr3_1600","ram_mib":256,"mem_channels":1,"page_policy":"open_adaptive","l3_kib":0,"l3_assoc":16,"l3_cycles":24,"l3_mshrs":32,"l3_replacement":"lru"},"sweep":{"dram_type":["ddr3_1600","ddr4_2400"]}}

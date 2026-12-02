@@ -1,0 +1,3 @@
+﻿fictional,case,line_layout,time_us,instructions,cycles,ipc,cpi,noc_packets,noc_flits,line_invalidations,noc_latency
+true,1,shared,151,43200,302000,0.14304635761589404,6.9907407407407405,3220,11592,96,38
+true,2,private,92,43200,184000,0.23478260869565218,4.2592592592592595,1590,5620,0,21

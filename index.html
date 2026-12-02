@@ -1,125 +1,149 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <meta name="description" content="دموی تصویری آزمایشگاه معماری کامپیوتر با داده‌های فرضی و لینک نصب محلی. View the gem5 Lab interface with fictional data and download the local installer.">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="دموی آزمایشگاه معماری کامپیوتر | gem5 Lab Demo">
-  <meta property="og:description" content="پیش‌نمایش میز آزمایش و نتایج با داده‌های فرضی. See the architecture workbench and sample results.">
-  <meta property="og:locale" content="fa_IR">
-  <meta property="og:locale:alternate" content="en_US">
-  <title>دموی آزمایشگاه معماری کامپیوتر | gem5 Lab</title>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light"><title>دموی آزمایشگاه gem5</title>
+<meta name="description" content="دموی تعاملی آزمایشگاه معماری کامپیوتر با داده‌های فرضی و پیوند ویزارد نصب محلی.">
   <link rel="preload" href="./Shabnam-400.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css">
-  <script defer src="./demo.js"></script>
+  <link rel="stylesheet" href="./style.css?v=interactive-1"><link rel="stylesheet" href="./processors.css"><link rel="stylesheet" href="./study.css"><script defer src="./translations.js"></script><script defer src="./locale.js"></script><script defer src="./comparison.js"></script><script defer src="./processors.js"></script><script defer src="./architecture.js"></script><script defer src="./topology.js"></script><script defer src="./coherence.js"></script><script defer src="./internals.js"></script><script defer src="./plots.js"></script><script defer src="./chart-studio.js"></script><script defer src="./run-progress.js"></script><link rel="stylesheet" href="./demo.css"><script defer src="./demo.js?v=interactive-1"></script><script defer src="./app.js"></script>
 </head>
 <body>
-  <a class="skip" href="#main" data-en="Skip to content">رفتن به محتوا</a>
-  <header class="top">
-    <div class="top-inner container">
-      <div class="brand">
-        <span class="brand-icon" aria-hidden="true"><span></span></span>
-        <span class="brand-name" lang="en" dir="ltr">gem5 <span>Lab</span></span>
-      </div>
-      <div class="top-actions">
-        <a class="install-jump" href="#install" data-en="Install the lab">نصب آزمایشگاه</a>
-        <button id="language-switch" class="language-switch" type="button" lang="en" aria-label="Switch to English" hidden>en</button>
-      </div>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="i-chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h6m4 0h6M4 12h10m4 0h2M4 18h3m4 0h9"/><circle cx="12" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 3v17h17M8 16v-4m5 4V8m5 8v-6"/></symbol>
+<symbol id="i-plug" viewBox="0 0 24 24"><path d="M7 3v5m6-5v5M5 8h10v3a5 5 0 0 1-10 0zm5 8v2a3 3 0 0 0 3 3h4"/></symbol>
+<symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zm-9 9 9 5 9-5m-18 5 9 5 9-5"/></symbol>
+<symbol id="i-nodes" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/><path d="M12 7v4M5 16v-5h14v5"/></symbol>
+<symbol id="i-power" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-13h-7z"/></symbol>
+<symbol id="i-terminal" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M3 5.5c4-1.6 6.5-1 9 1 2.5-2 5-2.6 9-1v13c-3.6-1.3-6.3-1-9 1-2.7-2-5.4-2.3-9-1zM12 7v12"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.6 7m-2.8-14v6h6m3.3-3v5l3 2"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-compare" viewBox="0 0 24 24"><path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5 20 12 7 19.5z"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v6h5M9 13h7m-7 4h5"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></symbol>
+<symbol id="i-braces" viewBox="0 0 24 24"><path d="M9 3H7v6q0 3-3 3 3 0 3 3v6h2m6-18h2v6q0 3 3 3-3 0-3 3v6h-2"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18m-18 5h18M10 4v16"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="m12 3 10 17H2zM12 9v5m0 3h.01"/></symbol>
+<symbol id="i-erase" viewBox="0 0 24 24"><path d="M5 6h14m-12 0 1 15h8l1-15m-7 0V3h4v3M10 10v7m4-7v7"/></symbol>
+<symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></symbol></svg>
+<a class="skip" href="#main">رفتن به محتوای آزمایشگاه</a>
+<header class="top"><div class="topinner">
+  <div class="brand"><span class="brand-icon"><svg class="ico" aria-hidden="true"><use href="#i-chip"></use></svg></span><div><strong dir="ltr">gem5 <span>Lab</span></strong><small>آزمایشگاه معماری کامپیوتر</small></div></div>
+  <nav class="workspace-nav" aria-label="بخش‌های آزمایشگاه">
+    <button id="work-view" type="button" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-sliders"></use></svg> میز آزمایش</button>
+    <button id="reports-view" type="button"><svg class="ico" aria-hidden="true"><use href="#i-chart"></use></svg> نتایج نمونه</button>
+  </nav>
+  <button id="language-switch" type="button" class="language-switch" lang="en" aria-label="Switch to English">en</button>
+  <button id="engine" class="engine" hidden type="button" aria-haspopup="dialog"><svg class="ico" aria-hidden="true"><use href="#i-plug"></use></svg><span id="engine-label">بررسی اتصال…</span><span id="engine-compact" aria-hidden="true">…</span><svg class="ico" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
+</div></header>
+<section id="install" class="demo-strip" aria-label="دمو با داده‌های فرضی">
+  <div class="demo-strip-inner">
+    <div><strong>دمو با داده‌های فرضی</strong><p>منوها، نقشهٔ معماری و نمودارها را ببینید. اجرای واقعی و دریافت PDF روی کامپیوتر خودتان انجام می‌شود.</p></div>
+    <div class="demo-installer-links">
+      <a href="https://github.com/HosseinAbedii/gem5/releases/latest/download/Gem5-Lab-Setup.exe">ویزارد ویندوز</a>
+      <a href="https://github.com/HosseinAbedii/gem5/releases/latest/download/Gem5-Lab-Linux.run">ویزارد اوبونتو</a>
     </div>
-  </header>
-
-  <main id="main" class="container" tabindex="-1">
-    <div class="intro">
-      <div class="intro-heading">
-        <h1 data-en="Computer Architecture Lab">آزمایشگاه معماری کامپیوتر</h1>
-        <p class="demo-label" data-en="Demo with fictional data">دمو با داده‌های فرضی</p>
-      </div>
-      <p class="intro-copy" data-en="Explore the lab interface in this view-only demo.">این دمو فقط برای مشاهدهٔ محیط آزمایشگاه است.</p>
+  </div>
+</section>
+<noscript><p class="demo-noscript">برای دیدن محیط دمو JavaScript را فعال کنید.</p></noscript>
+<div class="layout">
+  <button id="toggle-nav" class="mobile-pick" aria-controls="library" aria-expanded="false"><svg class="ico" aria-hidden="true"><use href="#i-menu"></use></svg><span id="mobile-nav-label">انتخاب مدل آموزشی</span></button>
+  <div id="nav-backdrop" class="nav-backdrop" hidden></div>
+  <aside class="library" id="library" aria-labelledby="nav-title">
+    <div class="lib-head"><div class="side-title"><span class="side-icon" id="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-book"></use></svg></span><h2 id="nav-title">کتابخانهٔ مدل‌ها</h2></div>
+      <button id="close-nav" class="icon close-nav" aria-label="بستن فهرست"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
+    <label class="searchbox"><svg class="ico" aria-hidden="true"><use href="#i-search"></use></svg><input type="search" id="nav-search" aria-label="جست‌وجوی مدل یا پارامتر" placeholder="جست‌وجوی مدل‌ها" autocomplete="off"></label>
+    <div class="collection"><span id="nav-count"></span><button id="refresh" class="icon" title="تازه‌سازی اجراها" aria-label="تازه‌سازی اجراها" hidden><svg class="ico" aria-hidden="true"><use href="#i-history"></use></svg></button></div>
+    <nav id="course" aria-label="فهرست مدل‌های آموزشی"></nav>
+    <div id="history" hidden></div>
+  </aside>
+  <main id="main" tabindex="-1">
+    <div id="load-status" role="status">در حال بارگذاری آزمایشگاه…</div>
+    <div id="workspace" hidden>
+      <section class="hero" aria-labelledby="lesson-title">
+        <div class="hero-text"><div class="crumb"><svg class="ico" aria-hidden="true"><use href="#i-book"></use></svg><span id="crumb"></span></div>
+          <h1 id="lesson-title" tabindex="-1"></h1><p id="question"></p>
+          <div class="processor-settings" id="cpu-controls" aria-label="انتخاب مدل پردازنده"></div></div>
+        <figure class="scheme" id="architecture-view" tabindex="-1" aria-labelledby="map-title">
+          <figcaption class="map-heading"><span id="map-title"><svg class="ico" aria-hidden="true"><use href="#i-nodes"></use></svg> نقشهٔ معماری</span><span class="map-kind">پیش‌نمایش تنظیمات</span></figcaption>
+          <div class="map-select-row"><label class="map-case" id="map-case-label" hidden>حالت روی نقشه <select id="map-case"></select></label><button type="button" class="tune-cpu" id="tune-cpu" hidden>تنظیم همین پردازنده</button></div>
+          <div id="diagram" class="circuit"></div>
+          <div id="map-caption" class="map-caption" role="status" aria-atomic="true"></div><div id="map-walk"></div>
+        </figure>
+      </section>
+      <div id="work-internals" hidden></div>
+      <section class="panel setup" aria-labelledby="setup-title">
+        <div class="panel-heading"><h2 id="setup-title"><svg class="ico" aria-hidden="true"><use href="#i-sliders"></use></svg> تنظیم آزمایش</h2>
+          <div class="tabs" role="tablist" aria-label="روش ویرایش"><button id="form-tab" role="tab" aria-selected="true" aria-controls="form-pane">فرم</button><button id="json-tab" role="tab" aria-selected="false" aria-controls="json-pane" tabindex="-1">JSON</button></div></div>
+        <div class="editor-content">
+          <div id="form-pane" role="tabpanel" aria-labelledby="form-tab">
+            <section class="axis-section"><div class="line"><div><h3>مقایسهٔ مقدارها</h3><p class="hint">هر ترکیب از مقدارها یک حالت آزمایش می‌سازد.</p></div>
+              <button class="soft" type="button" id="add-axis"><svg class="ico" aria-hidden="true"><use href="#i-plus"></use></svg> افزودن محور</button></div><div id="axes"></div></section>
+            <div class="fields-head"><h3>پارامترهای مدل</h3></div><div id="fields"></div>
+          </div>
+          <div id="json-pane" role="tabpanel" aria-labelledby="json-tab" hidden>
+            <label for="json-box">تعریف آزمایش با JSON</label>
+            <textarea id="json-box" dir="ltr" readonly spellcheck="false" rows="13" aria-describedby="json-message"></textarea>
+            <div class="json-status"><button id="validate" class="soft"><svg class="ico" aria-hidden="true"><use href="#i-check"></use></svg> بررسی JSON</button><span id="json-message" role="status"></span></div>
+          </div>
+          <div class="file-actions"><button id="import" class="text-btn"><svg class="ico" aria-hidden="true"><use href="#i-upload"></use></svg> ورود فایل JSON</button><button id="export" class="text-btn"><svg class="ico" aria-hidden="true"><use href="#i-download"></use></svg> ذخیرهٔ مدل JSON</button>
+            <input type="file" id="json-file" accept=".json,application/json" hidden></div>
+          <div id="feedback" role="status" tabindex="-1" hidden></div>
+        </div>
+        <div class="run-bar"><div class="run-summary"><span class="run-icon"><svg class="ico" aria-hidden="true"><use href="#i-layers"></use></svg></span><div><strong id="count"></strong><small id="run-hint"></small><button type="button" class="map-shortcut" id="view-edit-map">دیدن محل تغییر روی نقشه</button></div></div>
+          <button class="primary" id="run"><svg class="ico" aria-hidden="true"><use href="#i-play"></use></svg><span id="run-label">اجرای آزمایش</span></button></div>
+      </section>
     </div>
-
-    <div id="preview-nav" class="view-nav" role="navigation" aria-label="نماهای دمو" data-en-label="Demo views">
-      <a id="tab-cpu" data-view="cpu" href="#cpu" data-en="CPU">پردازنده</a>
-      <a id="tab-memory" data-view="memory" href="#memory" data-en="Memory">حافظه</a>
-      <a id="tab-cores" data-view="cores" href="#cores" data-en="Multicore">چندهسته‌ای</a>
-      <a id="tab-results" data-view="results" href="#results" data-en="Results">نتایج</a>
-    </div>
-
-    <section id="cpu" class="preview-pane">
-      <figure class="preview">
-        <figcaption class="preview-caption">
-          <div>
-            <h2 data-en="CPU models">مدل‌های پردازنده</h2>
-            <p data-en="Compare processor models and examine their place in the architecture map.">مدل‌های پردازنده را مقایسه کنید و جایگاه آن‌ها را در نقشهٔ معماری ببینید.</p>
-          </div>
-          <a class="image-link" href="./screens/fa-cpu.webp" data-en="View full image">مشاهدهٔ تصویر کامل</a>
-        </figcaption>
-        <picture>
-          <source media="(max-width: 40rem)" srcset="./screens/fa-cpu-mobile.webp">
-          <img src="./screens/fa-cpu.webp" alt="میز آزمایش با گزینه‌های مدل پردازنده و نقشهٔ معماری" data-en-alt="Experiment workspace with CPU model choices and the architecture map">
-        </picture>
-      </figure>
-    </section>
-
-    <section id="memory" class="preview-pane">
-      <figure class="preview">
-        <figcaption class="preview-caption">
-          <div>
-            <h2 data-en="Memory hierarchy">سلسله‌مراتب حافظه</h2>
-            <p data-en="Trace the path from the CPU through the caches to main memory.">مسیر دسترسی را از پردازنده، از میان حافظه‌های نهان، تا حافظهٔ اصلی دنبال کنید.</p>
-          </div>
-          <a class="image-link" href="./screens/fa-memory.webp" data-en="View full image">مشاهدهٔ تصویر کامل</a>
-        </figcaption>
-        <picture>
-          <source media="(max-width: 40rem)" srcset="./screens/fa-memory-mobile.webp">
-          <img src="./screens/fa-memory.webp" loading="lazy" alt="نمای آزمایش حافظه و نقشهٔ ارتباط حافظه‌های نهان و حافظهٔ اصلی" data-en-alt="Memory experiment with a diagram connecting the caches and main memory">
-        </picture>
-      </figure>
-    </section>
-
-    <section id="cores" class="preview-pane">
-      <figure class="preview">
-        <figcaption class="preview-caption">
-          <div>
-            <h2 data-en="Multicore systems">سیستم‌های چندهسته‌ای</h2>
-            <p data-en="See how cores connect to private caches and shared resources.">ببینید هر هسته چگونه به حافظه‌های نهان خصوصی و منابع مشترک متصل می‌شود.</p>
-          </div>
-          <a class="image-link" href="./screens/fa-cores.webp" data-en="View full image">مشاهدهٔ تصویر کامل</a>
-        </figcaption>
-        <picture>
-          <source media="(max-width: 40rem)" srcset="./screens/fa-cores-mobile.webp">
-          <img src="./screens/fa-cores.webp" loading="lazy" alt="نمای مدل چندهسته‌ای با هسته‌ها و اجزای مشترک معماری" data-en-alt="Multicore model showing cores and shared architecture components">
-        </picture>
-      </figure>
-    </section>
-
-    <section id="results" class="preview-pane">
-      <figure class="preview">
-        <figcaption class="preview-caption">
-          <div>
-            <h2 data-en="Results and reporting">نتایج و گزارش</h2>
-            <p data-en="The chart uses fictional data. Generate PDF reports in the installed lab.">این نمودار داده‌های فرضی را نشان می‌دهد. گزارش PDF را از نسخهٔ محلی بگیرید.</p>
-          </div>
-          <a class="image-link" href="./screens/fa-results.webp" data-en="View full image">مشاهدهٔ تصویر کامل</a>
-        </figcaption>
-        <picture>
-          <source media="(max-width: 40rem)" srcset="./screens/fa-results-mobile.webp">
-          <img src="./screens/fa-results.webp" loading="lazy" alt="نمای نتایج آزمایشگاه با نمودارها و آمار نمونهٔ فرضی" data-en-alt="Lab results screen with charts and fictional example statistics">
-        </picture>
-      </figure>
-    </section>
-
-    <section id="install" class="install" aria-labelledby="install-title">
-      <div>
-        <h2 id="install-title" data-en="Run the lab on your computer">اجرای آزمایشگاه روی کامپیوتر خودتان</h2>
-        <p data-en="Use the setup wizard to install the lab and gem5 on your computer, then run simulations and generate PDF reports.">آزمایشگاه و gem5 را با نصب‌گر روی کامپیوتر خود نصب کنید، سپس شبیه‌سازی‌ها را اجرا کنید و گزارش PDF بگیرید.</p>
-      </div>
-      <div class="install-links">
-        <a href="https://github.com/HosseinAbedii/gem5/releases/latest/download/Gem5-Lab-Setup.exe" data-en="Download for Windows">دانلود برای ویندوز</a>
-        <a href="https://github.com/HosseinAbedii/gem5/releases/latest/download/Gem5-Lab-Linux.run" data-en="Download for Ubuntu">دانلود برای اوبونتو</a>
-      </div>
+    <section id="results" class="panel results" hidden aria-labelledby="results-title">
+      <div class="result-head"><div><div class="crumb dark"><svg class="ico" aria-hidden="true"><use href="#i-history"></use></svg><span id="result-lesson">نتایج اجراها</span></div><h1 id="results-title" tabindex="-1">نتایج آزمایش</h1></div>
+        <button id="reuse" class="soft"><svg class="ico" aria-hidden="true"><use href="#i-sliders"></use></svg> استفاده از این تنظیمات</button></div>
+      <div id="result-body"></div><div id="result-message" role="status"></div>
     </section>
   </main>
-</body>
-</html>
+</div>
+<dialog id="processor-dialog" class="processor-dialog" aria-labelledby="processor-title">
+  <div class="dialog-head"><h2 id="processor-title"><svg class="ico" aria-hidden="true"><use href="#i-chip"></use></svg> ساخت پردازنده</h2>
+    <button class="icon" type="button" id="processor-close" aria-label="بستن پنجرهٔ پردازنده"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
+  <div class="processor-body">
+    <div class="processor-tools"><label for="profile-source">شروع از یک مدل</label><select id="profile-source"></select>
+      <button type="button" class="soft" id="profile-import">ورود JSON</button><button type="button" class="soft" id="profile-export">دریافت JSON</button>
+      <input type="file" id="profile-file" accept=".json,application/json" hidden></div>
+    <p id="processor-message" class="processor-message" role="status" aria-live="polite"></p>
+    <form id="processor-form" hidden>
+      <div class="profile-identity"><label>نام پردازنده<input id="profile-name" required maxlength="48" autocomplete="off" placeholder="مثلاً O3 با صدور دو دستور"></label>
+        <label>کلاس در gem5 متصل<select id="profile-class" dir="ltr" required></select></label></div>
+      <div id="profile-architecture" class="profile-architecture"></div>
+      <fieldset><legend>تنظیمات پردازنده</legend><p class="hint">گزینه‌های تیک‌خورده در مدل ذخیره می‌شوند. مقدار بقیه از آزمایش گرفته می‌شود.</p><div class="profile-knobs" id="profile-knobs"></div></fieldset>
+      <details class="profile-advanced" id="native-section"><summary>پارامترهای اختصاصی کلاس gem5</summary>
+        <p>با خالی گذاشتن هر فیلد، مقدار خودِ کلاس استفاده می‌شود.</p><div class="profile-knobs" id="profile-native"></div></details>
+      <fieldset><legend>شمارنده‌های هستهٔ صفر در گزارش</legend>
+        <div id="profile-suggested" class="profile-stats"></div>
+        <details id="profile-recorded" class="profile-advanced"><summary>انتخاب از آمار واقعی آخرین اجرای این کلاس</summary>
+          <p id="recorded-status" role="status"></p><label for="recorded-query" id="recorded-label" hidden>جست‌وجو در نام شمارنده‌ها</label>
+          <input type="search" dir="ltr" id="recorded-query" placeholder="مثلاً fetch یا rename" hidden><div id="recorded-options" class="recorded-options"></div></details>
+        <label class="profile-other">نام شمارنده‌های دیگر در stats.txt<input id="profile-counters" dir="ltr" autocomplete="off" spellcheck="false" placeholder="rename.IQFullEvents, numCycles"></label>
+        <p class="hint">تا چهار شمارنده انتخاب کنید. نام را بعد از پیشوند هسته وارد کنید. مقدار از بازهٔ آماری همین آزمایش خوانده می‌شود.</p></fieldset>
+      <div class="profile-actions"><small id="profile-save-hint"></small><button class="primary" type="submit" id="profile-save">ذخیره و انتخاب پردازنده</button></div>
+    </form>
+  </div>
+</dialog>
+<dialog id="engine-detail" class="engine-dialog" aria-labelledby="engine-title">
+  <div class="dialog-head"><h2 id="engine-title"><svg class="ico" aria-hidden="true"><use href="#i-plug"></use></svg> اتصال به gem5</h2><button class="icon" id="close-engine" aria-label="بستن تنظیمات اتصال"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
+  <div class="dialog-content"><p id="engine-state"></p><code id="engine-path" dir="ltr"></code>
+    <form id="engine-form"><label for="engine-input">مسیر فایل اجرایی یا پوشهٔ ساخت</label>
+      <input id="engine-input" dir="ltr" placeholder="~/gem5/build/RISCV/gem5.opt" autocomplete="off">
+      <p class="hint">می‌توانید راه‌انداز را کنار فایل gem5.opt یا داخل پوشهٔ gem5 قرار دهید.</p>
+      <div class="dialog-actions"><button class="primary" type="submit">اتصال به مسیر</button><button class="soft" type="button" id="rediscover"><svg class="ico" aria-hidden="true"><use href="#i-search"></use></svg> جست‌وجوی خودکار</button></div>
+    </form><p id="engine-message" role="status"></p></div>
+</dialog>
+</body></html>

@@ -1,0 +1,1 @@
+{"version":1,"lesson":"commit","parameters":{"pattern":"random","data_kib":64,"passes":3,"clock_mhz":1000,"iq":128,"lq":64,"rob":384,"issue_width":8,"commit_width":8,"cpu":"o3","l3_kib":0,"l3_assoc":16,"l3_cycles":24,"l3_mshrs":32,"l3_replacement":"lru"},"sweep":{"commit_width":[4,8,16]}}

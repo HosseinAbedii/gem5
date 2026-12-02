@@ -1,0 +1,1 @@
+{"version":1,"lesson":"coherence","parameters":{"line_layout":"shared","noc_topology":"crossbar","link_cycles":1,"cores":2,"coherence_rounds":1,"clock_mhz":1000,"cpu":"timing"},"sweep":{"line_layout":["shared","private"]}}
