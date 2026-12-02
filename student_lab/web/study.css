@@ -1,0 +1,83 @@
+.core-counts{border-block-start:1px solid var(--line);margin-block-start:12px;padding-block-start:10px}
+.core-counts>strong{display:block;font-size:.95rem}
+.core-counts>bdi{display:inline-block;margin-inline-start:5px;font-weight:700}
+.core-choices{display:flex;flex-wrap:wrap;gap:5px;margin-block:6px}
+.core-choices .hardware-tab{font-size:.87rem;padding-inline:10px}
+#work-internals,.hardware-inspector,.chart-studio,.run-timeline{min-width:0}
+#work-internals{margin-block:16px}
+.hardware-inspector,.chart-studio,.run-timeline{color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:clamp(14px,2.4vw,25px)}
+.hardware-inspector h2,.chart-studio h2,.run-timeline h2,.run-timeline>summary{display:flex;align-items:center;gap:8px;margin:0;font-size:1.12rem}
+.hardware-head,.plot-tools,.run-count{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.hardware-head{justify-content:space-between}
+.hardware-scope,.hardware-facts dt,.plot-caption,.run-count>span,.run-log time{color:var(--muted);font-size:.87rem}
+.hardware-tabs,.plot-modes{display:flex;flex-wrap:wrap;gap:5px;margin:13px 0}
+.hardware-tab,.plot-mode{min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer;font:inherit;font-weight:700}
+.hardware-tab[aria-pressed=true],.plot-mode[aria-pressed=true]{background:var(--accent-wash);color:var(--accent-deep);border-color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
+.hardware-tab:hover,.plot-mode:hover{border-color:var(--accent)}
+.hardware-content{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(210px,.85fr);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.hardware-figure{display:grid;align-content:center;min-width:0;margin:0;background:#173540}
+.hardware-graphic{overflow-x:auto;direction:ltr}
+.hardware-graphic svg{display:block;width:100%;min-width:405px;height:auto;font-family:Shabnam,Tahoma,system-ui,sans-serif}
+.hardware-description{padding:14px 18px;min-width:0}
+.hardware-description h3,.run-timeline h3{margin:0 0 5px;font-size:1rem}
+.hardware-description p{font-size:.9rem;line-height:1.58;margin:0 0 12px;color:var(--muted)}
+.hardware-facts{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:7px 12px}
+.hardware-facts>div{border-block-start:1px solid var(--line);padding-block-start:5px}
+.hardware-facts dt{font-size:.78rem}
+.hardware-facts dd{margin:0;font-size:.95rem;font-weight:700;overflow-wrap:anywhere}
+.hardware-measures{display:flex;flex-wrap:wrap;gap:4px 12px;margin-block-start:12px;color:var(--accent-deep);font-size:.85rem}
+.hardware-measures bdi,.elapsed,.run-count strong{font-variant-numeric:tabular-nums}
+.arch-result .hardware-inspector{box-shadow:none;margin-block:14px}
+.chart-studio{margin-block:8px 16px}
+.plot-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-block:12px}
+.plot-controls label{font-size:.86rem;color:var(--muted)}
+.plot-controls select{display:block;margin-block-start:4px;color:var(--ink)}
+.plot-figure{margin:0}
+.plot-stage{max-height:510px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:10px;background:white;direction:ltr}
+.study-svg{display:block;width:100%;height:auto;min-width:0}
+.study-svg.wide-plot{width:auto;min-width:100%;max-width:none}
+.study-svg [data-case]{cursor:pointer}
+.study-svg [data-case]:focus-visible,.study-svg .plot-selected{outline:2px solid #995900;outline-offset:1px}
+.plot-caption,.plot-detail{margin:7px 0 0}
+.plot-detail{font-size:.92rem;color:var(--accent-deep);font-weight:700}
+.plot-detail:empty{display:none}
+.plot-tools{margin-block:12px 0}
+.plot-tools button{min-height:44px}
+.plot-companion:not(:empty){border-block-start:1px solid var(--line);margin-block-start:15px}
+.companion-plot>summary,.run-timeline>summary{cursor:pointer;min-height:44px;align-content:center;font-weight:700;color:var(--accent-deep)}
+.compact-stage{max-height:320px}
+.run-timeline{margin-block:14px}
+.run-timeline>summary{display:list-item}
+.run-timeline>summary .ico{margin-inline:4px 8px;vertical-align:middle}
+.run-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));list-style:none;padding:0;margin:20px 0;gap:6px}
+.run-steps li{display:flex;align-items:center;gap:8px;min-width:0;padding:9px 5px;border-block-start:2px solid var(--line);color:var(--muted);font-size:.92rem}
+.step-mark{display:grid;place-items:center;flex:0 0 24px;height:24px;border-radius:50%;border:1px solid #aebfc2;font-size:.8rem}
+.is-current .step-mark,.is-done .step-mark{background:var(--accent);border-color:var(--accent);color:white}
+.run-steps .is-current,.run-steps .is-done{border-color:var(--accent);color:var(--accent-deep)}
+.run-steps .is-current{font-weight:700}
+.step-mark .ico{width:15px;height:15px}
+.run-count{gap:4px 8px}
+.run-count strong{font-size:1.22rem}
+.run-count .run-elapsed-label{margin-inline-start:auto}
+.run-timeline .run-progress{display:block;inline-size:100%;block-size:.65rem;margin-block:10px 15px;accent-color:var(--accent)}
+.phase-now{display:flex;gap:6px 9px;align-items:center;flex-wrap:wrap;margin:0 0 14px;font-weight:700}
+.phase-setting{background:var(--soft);border:1px solid var(--line);padding:1px 7px;border-radius:4px;font-size:.85rem;font-weight:400}
+.run-log{max-height:17rem;overflow:auto;margin:0;padding:0;list-style:none}
+.run-log li{display:flex;gap:14px;padding-block:4px;font-size:.88rem;border-block-end:1px solid var(--line)}
+.run-log time{font-variant-numeric:tabular-nums}
+@media(max-width:1050px){.hardware-content{grid-template-columns:1fr}.hardware-graphic svg{max-width:680px;margin-inline:auto}}
+@media(max-width:600px){.hardware-graphic svg{min-width:370px}.hardware-description{padding:11px 12px}.hardware-tab,.plot-mode{padding-inline:10px}.run-steps li{flex-direction:column;align-items:flex-start}.hardware-scope{width:100%}.run-steps{margin-block:14px}.compact-stage{max-height:250px}}
+@media print{
+ .print-study-chart :is(.top,.skip,.library,.mobile-pick,.nav-backdrop,.result-head,#result-message){display:none!important}
+ .print-study-chart :is(.layout,main,#results,#result-body,.result-content,#chart-view-panel){display:block;width:100%;margin:0;padding:0;border:0;box-shadow:none}
+ .print-study-chart .result-content>:not(#chart-view-panel),.print-study-chart .chart-studio>:is(.plot-controls,.plot-tools,.plot-modes,.plot-companion){display:none!important}
+ .print-study-chart .chart-studio{padding:0;border:0}
+ .print-study-chart .plot-stage{overflow:visible;max-height:none;border:0}
+ .print-study-chart .study-svg{width:100%;height:auto;max-height:235mm;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .print-study-chart .chart-studio h2{margin-block-end:8px}
+}
+
+.per-core-stats{grid-column:1/-1;padding:12px 16px;border-block-start:1px solid var(--line);min-width:0}
+.per-core-stats h3{margin:0 0 8px;font-size:1rem}
+.per-core-stats .tablewrap{margin:0}
+.per-core-stats table{width:100%;margin:0}

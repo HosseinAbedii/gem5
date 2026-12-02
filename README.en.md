@@ -1,6 +1,6 @@
 # Computer Architecture Lab with gem5
 
-The classroom is an offline, bilingual browser interface for 24 reproducible RISC-V experiments. Students can change a form or JSON, run the connected gem5, compare cases and download an illustrated PDF, SVG charts, CSV measurements and raw simulator files. The workbench covers CPUs and pipelines, caches, DRAM, multicore execution, energy and area. [Student handbook](student_lab/README.en.md) · [فارسی](README.md)
+The classroom is an offline, bilingual browser interface for 25 reproducible RISC-V experiments. Students can change a form or JSON, run the connected gem5, compare cases and download an illustrated PDF, SVG charts, CSV measurements and raw simulator files. The workbench covers CPUs and pipelines, caches, DRAM, multicore execution, energy and area. [Student handbook](student_lab/README.en.md) · [فارسی](README.md)
 
 ## Downloads
 

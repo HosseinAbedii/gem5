@@ -47,6 +47,15 @@ for key, label, default, values in (
 field("cache_line_b", "اندازهٔ خط کش", 64, options=options(32,64,128), unit="B", group=CACHE)
 field("write_buffers", "بافرهای نوشتن L1D", 8, bounds=(2,64), group=CACHE)
 field("l2_assoc", "تعداد راه‌های L2", 16, options=options(2,4,8,16), group=CACHE)
+L3 = "کش سطح سوم (L3)"
+L3_FIELDS = ["l3_kib", "l3_assoc", "l3_cycles", "l3_mshrs", "l3_replacement"]
+field("l3_kib", "ظرفیت کش مشترک L3", 0,
+      options={"0":"خاموش", **options(128, 256, 512, 1024, 2048, 4096, 8192)}, group=L3, unit="KiB")
+field("l3_assoc", "تعداد راه‌های L3", 16, options=options(4,8,16,32), group=L3)
+field("l3_cycles", "تأخیر هر مرحلهٔ L3", 24, bounds=(1,96), group=L3, unit="cycle")
+field("l3_mshrs", "ورودی‌های MSHR در L3", 32, bounds=(2,128), group=L3)
+field("l3_replacement", "سیاست جایگزینی L3", "lru",
+      options={"lru":"LRU","fifo":"FIFO","random":"Random"}, group=L3)
 RAM = "حافظهٔ اصلی"
 field("dram_type", "نوع DRAM", "ddr3_1600", options={"ddr3_1600":"DDR3-1600","ddr3_2133":"DDR3-2133","ddr4_2400":"DDR4-2400"}, group=RAM)
 field("ram_mib", "ظرفیت RAM", 256, options=options(128,256,512,1024), unit="MiB", group=RAM)
@@ -100,6 +109,8 @@ def lesson(key, group, title, question, fields, metrics, sweep=None, values=(), 
         cpus = list(CPU_MODELS)
     if "cpu" not in fields:
         fields = [*fields, "cpu"]
+    if group in (G_MEM, G_CPU) or key in ("processes", "threads"):
+        fields = [*fields, *L3_FIELDS]
     params = {name: base.get(name, FIELDS[name]["default"]) for name in fields}
     base.update(params)
     LESSONS[key] = dict(group=group, title=title, question=question, fields=fields, cpus=cpus,
@@ -145,6 +156,13 @@ lesson("ram", G_MEM, "کارگاه حافظهٔ اصلی",
        ["cpu","clock_mhz","working_kib","passes","l1d_kib","l2_kib","prefetch","dram_type","ram_mib","mem_channels","page_policy"],
        ["time_us","dram_read_bw","dram_latency_ns","dram_row_hit"], "dram_type", ["ddr3_1600","ddr4_2400"],
        workload="memory_total", fixed={"working_kib":256,"passes":1,"prefetch":"none","l2_kib":64})
+lesson("l3", G_MEM, "کارگاه کش سطح سوم (L3)",
+       "اگر داده در L2 جا نشود، ظرفیت L3 چه اثری بر برخوردهای کش، ترافیک DRAM و زمان اجرای همان برنامه دارد؟",
+       ["cpu","clock_mhz","working_kib","passes","l1i_kib","l1d_kib","l2_kib","l2_assoc","banks",
+        "cache_line_b","prefetch","dram_type","ram_mib","mem_channels","page_policy"],
+       ["time_us","dram_bytes","l3_hit_rate","l3_hits","l3_misses","l3_accesses","l3_miss_latency_ns"],
+       "l3_kib", [0,256,1024], workload="memory_total",
+       fixed={"working_kib":512,"passes":3,"l2_kib":64,"prefetch":"none"})
 CPU_KNOBS = {**{k:["o3"] for k in ("iq", "lq", "rob", "issue_width", "commit_width", "predictor")},
              **{k:["minor"] for k in ("fetch_delay", "decode_delay", "minor_width")},
              "atomic_width":["atomic", "noncaching"]}
@@ -175,9 +193,12 @@ lesson("branch", G_CPU, "پیش‌بینی انشعاب", "پیش‌بین شر�
        O3 + ["predictor"], ["time_us", "ipc", "branch_misses"], "predictor",
        ["local", "tournament", "tage"], fixed={"cpu": "o3"})
 for key, title in (("processes", "چندپردازشی"), ("threads", "چندریسمانی")):
+    fields = MULTI + ["l1i_kib", "prefetch", *CPU_KNOBS] if key=="processes" else MULTI
     lesson(key, G_MULTI, title, "اگر همان تعداد جمع را بین هسته‌ها تقسیم کنیم، شتاب و بازده چقدر می‌شود؟",
-           MULTI, ["time_us", "speedup", "efficiency", "dram_bytes"], "cores", [1, 2, 4],
-           workload=key)
+           fields, ["time_us", "speedup", "efficiency", "dram_bytes"], "cores", [1, 2, 4], workload=key)
+LESSONS["processes"]["cpus"] = list(CPU_MODELS)
+LESSONS["processes"]["availability"] = {**CPU_KNOBS, **{k:[*TIMED_CPUS, "atomic"] for k in
+    ("l1i_kib", "l1d_kib", "l2_kib", "prefetch", "banks")}}
 lesson("parallel_roi", G_MULTI, "رقابت هسته‌ها بر سر L2",
        "با شروع هم‌زمان ناحیهٔ اندازه‌گیری، کش مشترک چه اثری بر مقیاس‌پذیری دارد؟",
        ["cores", "shared_kib", "pattern"], ["time_us", "speedup", "efficiency", "l2_misses", "dram_bytes"],
@@ -191,6 +212,11 @@ lesson("energy", G_POWER, "توان و انرژی DRAM", "عرض نهایی‌س
        fixed={"cpu": "o3", "iq": 128, "lq": 64, "rob": 384})
 lesson("area", G_POWER, "مساحت سلول‌های SRAM", "با تغییر ظرفیت کش، آرایهٔ داده چه مساحتی می‌خواهد و زمان حلقه چه تغییری می‌کند؟",
        MEM + ["cell_um2"], ["time_us", "area_mm2", "l1d_misses"], "l1d_kib", [16, 32, 64])
+
+LESSONS["l3"]["cpus"] = list(CPU_MODELS)
+LESSONS["l3"]["availability"] = {}
+for key in ("cpu", "processes", "l3"):
+    LESSONS[key]["availability"].update({field:[*TIMED_CPUS, "atomic"] for field in L3_FIELDS})
 
 FIELDS = LocalizedCatalog(FIELDS)
 LESSONS = LocalizedCatalog(LESSONS)
@@ -269,16 +295,22 @@ def expand(doc, library=None):
         raise ValueError(tr("این آزمایش با مدل پردازندهٔ انتخاب‌شده سازگار نیست."))
     availability = model.get("availability", {})
     for k, compatible in availability.items():
+        if k in L3_FIELDS:
+            continue  # Validate the effective CPU and L3 capacity for each expanded case below.
         if k in params and not any(cpu in compatible for cpu in selected) and params[k] != FIELDS[k]["default"]:
             raise ValueError(tr("{0} برای پردازندهٔ انتخاب‌شده قابل تنظیم نیست.").format(FIELDS[k]['label']))
         if k in sweep and any(cpu not in compatible for cpu in selected):
             raise ValueError(tr("برای مقایسهٔ {0} یک پردازندهٔ سازگار انتخاب کنید.").format(FIELDS[k]['label']))
+    if any(field in sweep for field in L3_FIELDS[1:]) and not any(sweep.get("l3_kib",[base["l3_kib"]])):
+        raise ValueError(tr("برای مقایسهٔ تنظیمات داخلی L3، دست‌کم یک ظرفیت روشن انتخاب کنید."))
     cases = []
     for row in itertools.product(*sweep.values()):
         axes = dict(zip(sweep, row))
         ident = axes.get("cpu", base["cpu"])
         profile = profiles.get(ident)
         case = {**base, **(profile["parameters"] if profile else {}), **axes, "cpu": family(ident)}
+        if case["cpu"]=="noncaching" and case["l3_kib"]:
+            raise ValueError(tr("برای استفاده از L3 یک پردازندهٔ دارای کش انتخاب کنید."))
         if profile:
             case.update(processor_id=ident, processor_name=profile["name"], processor_class=profile["simobject"])
             case.update({"native_"+k:v for k,v in profile["native"].items()})

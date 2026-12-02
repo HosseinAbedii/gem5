@@ -5,6 +5,7 @@ import math
 PARTS = {
     "core": ("CPU", "هستهٔ پردازنده", "chip"), "work": ("Workload", "برنامهٔ مهمان", "work"),
     "l1i": ("L1I", "کش دستور سطح یک", "cache"), "l1d": ("L1D", "کش دادهٔ سطح یک", "cache"),
+    "l3": ("L3", "کش مشترک سطح سوم", "cache"),
     "l2": ("L2", "کش سطح دو", "cache"), "dram": ("DDR3", "حافظهٔ اصلی", "dram"),
     "prefetch": ("Prefetch", "پیش‌واکش", "predict"), "sram": ("SRAM", "آرایهٔ سلول‌های حافظه", "cache"),
     "cacti": ("CACTI", "مدل انرژی و مساحت", "energy"),
@@ -62,9 +63,9 @@ def glyph(key, p, field=None):
         for x,age in enumerate(order):
             rect(6+16*x,4+age*3,11,23-age*3,color if age==3 else dim)
     elif kind == "cache":
-        capacity = p.get({"l1i":"l1i_kib","l1d":"l1d_kib","l2":"l2_kib"}.get(key,"l1d_kib"),32)
+        capacity = p.get({"l1i":"l1i_kib","l1d":"l1d_kib","l2":"l2_kib","l3":"l3_kib"}.get(key,"l1d_kib"),32)
         cols = min(9,max(3,round(math.log2(max(1,capacity)))-1))
-        if field=="assoc": cols = min(10,1+round(math.log2(p[field]))*2)
+        if field in ("assoc","l2_assoc","l3_assoc"): cols = min(10,1+round(math.log2(p[field]))*2)
         for i in range(cols):
             for j in range(3):
                 rect(5+i*7,4+j*9,5,6,color if j!=2 else dim)

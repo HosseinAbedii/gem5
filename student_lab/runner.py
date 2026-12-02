@@ -18,7 +18,7 @@ from pathlib import Path
 
 from catalog import BINARIES, LESSONS, expand
 from processors import STAT_NAME, available, library, metric_definitions, verify
-from measure import energy_metrics, parallel_comparisons, read_case, stats_blocks
+from measure import energy_metrics, measured_core_activity, parallel_comparisons, read_case, stats_blocks
 
 ROOT = Path(__file__).resolve().parent
 RUN_ID = re.compile(r"[0-9]{8}-[0-9]{6}-[a-f0-9]{8}")
@@ -139,6 +139,7 @@ def new_run(output, doc, simulator):
     directory = output / run_id
     directory.mkdir(parents=True)
     state = dict(id=run_id, language=language(), lesson=normalized["lesson"], created=when.isoformat(), status="queued",
+                 phase="queued", phase_at=when.isoformat(), events=[dict(phase="queued", at=when.isoformat())],
                  done=0, total=len(cases), message=tr("در صف اجرا"), simulator=simulator)
     dump(directory/"experiment.json", normalized)
     dump(directory/"status.json", state)
@@ -185,13 +186,22 @@ def _run_experiment(prepared, stop):
     model = LESSONS[doc["lesson"]]
     rows = []
     def update(**values):
-        state.update(values)
+        phase = values["phase"]
+        at = datetime.now(timezone.utc).isoformat()
+        event = dict(phase=phase, at=at)
+        case_phases = ("simulate", "measure", "replay", "case_done")
+        if phase in case_phases or (phase in ("failed", "cancelled") and state.get("phase") in case_phases):
+            event["case"] = values.get("current", state.get("current"))
+        if phase == "prepare":
+            state["started_at"] = at
+        state.setdefault("events", []).append(event)
+        state.update(values, phase_at=at)
         dump(directory/"status.json", state)
     with (directory/".lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             from report import make_reports
-            update(status="running", message=tr("شروع شبیه‌سازی"))
+            update(status="running", phase="prepare", message=tr("شروع شبیه‌سازی"))
             with tempfile.TemporaryDirectory(prefix="gem5-classroom-", dir="/tmp") as temp:
                 # libc's /proc/self/exe read in SE exposes the canonical host
                 # path. Stage a regular file at a constant-length ASCII path.
@@ -209,35 +219,43 @@ def _run_experiment(prepared, stop):
                     out = directory / f"case-{n:03}"
                     out.mkdir()
                     dump(out/"case.json", case)
-                    update(current=n, message=tr("شبیه‌سازی حالت {0} از {1}").format(n, len(cases)))
+                    settings = {k: (p.get("processor_id", p[k]) if k=="cpu" else p[k]) for k in doc["sweep"]}
+                    update(current=n, phase="simulate", case_settings=settings or {"cpu":p.get("processor_id", p["cpu"])}, message=tr("شبیه‌سازی حالت {0} از {1}").format(n, len(cases)))
                     invoke(out, out/"case.json", state["simulator"], guest_dir, stop)
+                    update(phase="measure", message=tr("بررسی خروجی و خواندن آمار"))
                     metrics, roi = read_case(out, case)
                     if doc["lesson"] == "energy":
-                        update(message=tr("بازاجرای انرژی برای حالت {0} از {1}").format(n, len(cases)))
+                        update(phase="replay", message=tr("بازاجرای انرژی برای حالت {0} از {1}").format(n, len(cases)))
                         start = int(roi["finalTick"]) - int(roi["simTicks"])
                         replay = out/"energy"
                         invoke(replay, out/"case.json", state["simulator"], guest_dir, stop, start - 1)
                         metrics.update(energy_metrics(replay, case, roi, start))
-                    rows.append(dict(case=n, settings={k: (p.get("processor_id", p[k]) if k=="cpu" else p[k]) for k in doc["sweep"]},
-                                     parameters=p, metrics=metrics))
-                    update(done=n)
+                    row = dict(case=n, settings=settings, parameters=p, metrics=metrics)
+                    if model["workload"] in ("processes", "threads", "parallel_roi"):
+                        row["core_activity"] = measured_core_activity(roi,p["cores"])
+                    rows.append(row)
+                    update(done=n, phase="case_done")
             if model["workload"] in ("processes", "threads", "parallel_roi"):
                 parallel_comparisons(rows)
-            update(message=tr("ساخت نمودار و گزارش PDF"))
+            if stop.is_set():
+                raise Cancelled(tr("اجرا به درخواست شما متوقف شد"))
+            update(phase="report", message=tr("ساخت نمودار و گزارش PDF"))
             result = dict(id=state["id"], language=language(), created=state["created"], version=state["simulator"]["version"],
                           experiment=doc, workload=model["workload"], guest_sha256=digest, rows=rows)
             if doc.get("processors"):
                 selected = dict.fromkeys(r["parameters"].get("processor_id") for r in rows)
                 result["metric_definitions"] = metric_definitions(doc["processors"][k] for k in selected if k)
             make_reports(directory, result)
+            if stop.is_set():
+                raise Cancelled(tr("اجرا به درخواست شما متوقف شد"))
             dump(directory/"result.json", result)
-            update(status="complete", message=tr("گزارش آماده است"))
+            update(status="complete", phase="complete", message=tr("گزارش آماده است"))
         except Cancelled as exc:
-            update(status="cancelled", message=str(exc))
+            update(status="cancelled", phase="cancelled", message=str(exc))
         except Exception as exc:
-            update(status="failed", message=str(exc) or type(exc).__name__)
+            update(status="failed", phase="failed", message=str(exc) or type(exc).__name__)
         except KeyboardInterrupt:
-            update(status="cancelled", message=tr("اجرا از پایانه متوقف شد"))
+            update(status="cancelled", phase="cancelled", message=tr("اجرا از پایانه متوقف شد"))
     return state
 
 
@@ -262,7 +280,7 @@ def _status(directory):
         elif time.time() - (directory/"status.json").stat().st_mtime < 10:
             return state
         if state["status"] in ("running", "queued"):
-            state.update(status="interrupted", message=tr("برنامه پیش از پایان این اجرا بسته شد"))
+            state.update(status="interrupted", phase="interrupted", message=tr("برنامه پیش از پایان این اجرا بسته شد"))
     return state
 
 
@@ -302,6 +320,8 @@ def history(output):
     entries = []
     for path in sorted(output.iterdir(), reverse=True):
         if RUN_ID.fullmatch(path.name) and (path/"status.json").is_file():
-            entries.append(status(path))
+            entry = status(path)
+            entry.pop("events", None)
+            entries.append(entry)
     return sorted(entries, key=lambda x: x["created"], reverse=True)
 

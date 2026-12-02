@@ -34,6 +34,7 @@ function compareRuns(state, result) {
     const familyA=a.parameters.cpu, familyB=b.parameters.cpu;
     for(const k of fields){
       if(k.startsWith("processor_"))continue;
+      if(k.startsWith("l3_") && k!=="l3_kib" && !a.parameters.l3_kib && !b.parameters.l3_kib)continue;
       if(k!=="cpu" && !k.startsWith("native_") && !info.fields[k])continue;
       const allowed=info.lessons.cpu.availability[k];
       const fa=allowed && !allowed.includes(familyA), fb=allowed && !allowed.includes(familyB);

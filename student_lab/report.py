@@ -1,11 +1,12 @@
 """Vector Persian reports and machine-readable measurements, generated offline."""
 from i18n import language, LocalizedCatalog, tr
 import csv
+from math import isfinite
 import sys
 from html import escape
 from pathlib import Path
 
-from architecture import ARCHITECTURE_VERSION, measured
+from architecture import ARCHITECTURE_VERSION, archived_core_activity, measured
 from catalog import FIELDS, LESSONS, value_label
 from measure import METRICS
 from processors import metric_definitions, stat_key
@@ -22,7 +23,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 INK, MUTED, TEAL, PAPER, LINE = "#132E35", "#47616A", "#00776D", "#EDF6F3", "#D5E2DF"
 FA = str.maketrans("0123456789.,", "۰۱۲۳۴۵۶۷۸۹٫٬")
-SHORT = {"l1d_kib":"L1D (KiB)", "l1i_kib":"L1I (KiB)", "l2_kib":"L2 (KiB)",
+SHORT = {"l1d_kib":"L1D (KiB)", "l1i_kib":"L1I (KiB)", "l2_kib":"L2 (KiB)", "l3_kib":"L3 (KiB)",
          "data_kib":"داده (KiB)", "clock_mhz":"MHz", "issue_width":"عرض صدور",
          "commit_width":"عرض نهایی‌سازی", "iq":"IQ", "lq":"LQ", "rob":"ROB",
          "cell_um2":"سلول (µm²)", "cpu":"CPU", "pattern":"الگو", "prefetch":"پیش‌واکشی",
@@ -86,6 +87,8 @@ def notes(result):
         lines.append(tr("بانک‌ها بازه‌های آدرس درهم‌تنیده، ظرفیت کل ثابت و صف‌های مستقل دارند. اندازهٔ نوار برابر ظرفیت هر بانک تقسیم بر تعداد راه‌هاست."))
     if key == "cache_timing":
         lines.append(tr("پارامترهای tag_latency، data_latency و sequential_access در کش کلاسیک gem5 تغییر می‌کنند. این آزمایش زمان‌بندی آرایهٔ برچسب و داده را مدل می‌کند."))
+    if key=="l3" or any(row["parameters"].get("l3_kib") for row in result["rows"]):
+        lines.append(tr("نرخ برخورد L3 از برخوردهای تقاضا تقسیم بر دسترسی‌های تقاضا به دست می‌آید. تأخیر خطا از مجموع تیک‌های انتظار تقسیم بر تعداد خطاها محاسبه می‌شود. در حالت خاموش، L3 شمارنده‌ای ندارد."))
     return lines
 
 
@@ -253,19 +256,106 @@ def draw_architecture(pdf, picture, left, top, width):
             box(x+6,y+5,6,6,"#FFD68F",2)
 
 
-def architecture_pages(pdf, result):
+def draw_internal_structure(pdf, diagram, left, top, width):
+    scale = width / diagram["width"]
+    pdf.rect(left, top, width, scale*diagram["height"], "#173540", 7)
+    for kind, *mark in diagram["marks"]:
+        if kind == "rect":
+            x, y, w, h, color, radius = mark
+            pdf.rect(left+x*scale, top+y*scale, w*scale, h*scale, color, radius*scale)
+        elif kind == "text":
+            x, y, label, size, color = mark
+            pdf.text(left+x*scale, top+y*scale, label, size*scale, color, "center", physical=True)
+        elif kind == "line":
+            points, color = mark
+            line = pdf.c.beginPath()
+            for i, (x, y) in enumerate(points):
+                (line.lineTo if i else line.moveTo)(left+x*scale, pdf.h-top-y*scale)
+            pdf.c.setStrokeColor(HexColor(color))
+            pdf.c.setLineWidth(1.6*scale)
+            pdf.c.drawPath(line)
+    return top + diagram["height"]*scale
+
+
+def structure_page(pdf, frames, key, result):
+    target = frames[-1]["scene"]["target"]
+    domain = {"dram":"ram", "prefetch":"l1d", "sram":"l1d", "cacti":"l1d"}.get(target, target)
+    if key=="cores":
+        domain = "cores"
+    if domain not in ("ram", "l1d", "l1i", "l2", "l3", "cores"):
+        domain = "cpu"
+    width = pdf.w-76
+    pdf.header(tr("ساختار داخلی"), LESSONS[result["experiment"]["lesson"]]["title"]+"  /  "+FIELDS[key]["label"])
+    y = 154
+    for frame in frames:
+        case, scene = frame["case"], frame["scene"]
+        diagram = scene["internals"][domain]
+        label = tr("حالت ")+fmt(case)+"   ·   "+diagram["title"]
+        if str(scene["value"])!=diagram["title"]:
+            label += "   ·   "+FIELDS[key]["label"]+" "+str(scene["value"])+" "+scene["unit"]
+        pdf.text(pdf.w-38, y+8, label, 12, TEAL, limit=width)
+        y = draw_internal_structure(pdf, diagram, 38, y+18, width) + 18
+        y = pdf.paragraph(pdf.w-38, y, diagram["explanation"], width, 9.5)
+        facts = "   |   ".join(f"{label}  {value}" for label,value in diagram["facts"])
+        y = pdf.paragraph(pdf.w-38, y, facts, width, 9)
+        row = next(r for r in result["rows"] if r["case"] == case)
+        readings = "   |   ".join(f"{METRICS[k][0]}  {fmt(row['metrics'][k])} {METRICS[k][1]}"
+                                   for k in diagram["metrics"] if row["metrics"].get(k) is not None)
+        if readings:
+            y = pdf.paragraph(pdf.w-38, y, readings, width, 9)
+        y += 14
+    pdf.footer()
+
+
+def metric_profiles(pdf, result):
+    model = LESSONS[result["experiment"]["lesson"]]
+    rows = result["rows"]
+    if len(rows) < 2:
+        return
+    candidates = [k for k in model["metrics"] if k != "time_us"] + ["time_us"]
+    chosen = [k for k in candidates if any(r["metrics"].get(k) is not None and isfinite(r["metrics"][k]) for r in rows)][:2]
+    width = pdf.w-76
+    for start in range(0,len(rows),8):
+        batch = rows[start:start+8]
+        pdf.header(tr("مقایسهٔ شاخص‌ها"), model["title"])
+        y = pdf.paragraph(pdf.w-38,157,tr("هر سطر یک حالت است. جای نقطه، مقدار آن شاخص را روی مقیاس مشترک همهٔ حالت‌ها نشان می‌دهد."),width,10)+3
+        for key in chosen:
+            label, unit = METRICS[key]
+            values = [r["metrics"][key] for r in rows if r["metrics"].get(key) is not None and isfinite(r["metrics"][key])]
+            lo,hi = min(values),max(values)
+            pdf.text(pdf.w-38,y+12,label+(" ("+unit+")" if unit else ""),12,TEAL)
+            x1,x2=108,pdf.w-120
+            pdf.text(x1,y+30,fmt(lo),9,MUTED,"center",physical=True)
+            if hi!=lo:
+                pdf.text(x2,y+30,fmt(hi),9,MUTED,"center",physical=True)
+            for i,r in enumerate(batch):
+                mid=y+42+i*16
+                pdf.text(38,mid+3,tr("حالت ")+fmt(r["case"]),9,MUTED,"left",66,physical=True)
+                pdf.rect(x1,mid,x2-x1,1.3,LINE)
+                value = r["metrics"].get(key)
+                if value is not None and isfinite(value):
+                    x = x1 if hi==lo else x1+(x2-x1)*(value-lo)/(hi-lo)
+                    pdf.rect(x-3,mid-2.5,6,6,TEAL,3)
+                pdf.text(pdf.w-38,mid+3,fmt(value),9,INK,"right",76,physical=True)
+            y += 57+16*len(batch)
+        for row in batch:
+            y = pdf.paragraph(pdf.w-38, y+3, tr("حالت ")+fmt(row["case"])+"   ·   "+scenario(row), width, 9)
+        pdf.footer()
+
+
+def architecture_pages(pdf, result, directory):
     doc = result["experiment"]
     axes = list(doc["sweep"])
     views = []
     for field in axes or [None]:
-        first = measured(result,field)
+        first = measured(result,field,directory=directory)
         views.append(first)
-        if field == "cpu" and first["reference"]:
+        if field in ("cpu", "cores", "dram_type", "mem_channels", "cache_line_b", "l3_kib") and first["reference"]:
             baseline = next(r for r in result["rows"] if r["case"] == first["reference"]["case"])
             for row in result["rows"]:
-                same_context = all(row["settings"][k] == baseline["settings"][k] for k in axes if k!="cpu")
+                same_context = all(row["settings"][k] == baseline["settings"][k] for k in axes if k!=field)
                 if same_context and row["case"] not in (baseline["case"], first["selected"]["case"]):
-                    views.append(measured(result,field,row["case"]))
+                    views.append(measured(result,field,row["case"],directory))
     for view in views:
         key = view["field"]
         frames = [f for f in (view["reference"],view["selected"]) if f]
@@ -305,6 +395,82 @@ def architecture_pages(pdf, result):
                 pdf.text(38+(i+.5)*col,y+16,val,9.3,INK,"center",col-6)
             pdf.rect(38,y+22,pdf.w-76,.6,LINE)
             y += 23
+        pdf.footer()
+        structure_page(pdf, frames, key, result)
+
+
+def l3_pages(pdf, result):
+    rows = result["rows"]
+    if result["experiment"]["lesson"]!="l3" and not any(r["parameters"].get("l3_kib") for r in rows):
+        return
+    width = pdf.w-76
+    columns = [("l3_accesses",tr("دسترسی‌ها"),""), ("l3_hits",tr("برخوردها"),""),
+               ("l3_misses",tr("خطاها"),""), ("l3_hit_rate",tr("نرخ برخورد"),"%"),
+               ("l3_miss_latency_ns",tr("تأخیر خطا"),"ns")]
+    for begin in range(0,len(rows),8):
+        pdf.header(tr("درخواست‌ها در کش L3"), LESSONS[result["experiment"]["lesson"]]["title"])
+        y = pdf.paragraph(pdf.w-38,157,tr("هر سطر یک حالت است. طول بخش سبز سهم برخورد و بخش آبی سهم خطاست. خط تیره یعنی شاخصی برای آن حالت ثبت نشده است."),width,10)+4
+        headers = [(tr("حالت"),""), ("L3","KiB"), *[(label,unit) for _,label,unit in columns]]
+        col = width/len(headers)
+        pdf.rect(38,y,width,32,PAPER,4)
+        for i,(label,unit) in enumerate(headers):
+            x = pdf.w-38-(i+.5)*col
+            pdf.text(x,y+(13 if unit else 20),label,10,TEAL,"center",col-5)
+            if unit:
+                pdf.text(x,y+26,unit,8.5,MUTED,"center")
+        y += 37
+        for row in rows[begin:begin+8]:
+            metrics=row["metrics"];capacity=row["parameters"].get("l3_kib",0)
+            values=[fmt(row["case"]), fmt(capacity) if capacity else tr("خاموش")]
+            for key,_,unit in columns:
+                value = metrics.get(key)
+                values.append(fmt(round(value,3) if unit and value is not None else value))
+            for i,value in enumerate(values):
+                pdf.text(pdf.w-38-(i+.5)*col,y+13,value,9.5,INK,"center",col-4)
+            if metrics.get("l3_accesses"):
+                hits=width*metrics["l3_hits"]/metrics["l3_accesses"]
+                pdf.rect(38,y+22,width,7,"#355ca0",2)
+                if hits:
+                    pdf.rect(38,y+22,hits,7,TEAL,min(2,hits/2))
+            else:
+                pdf.rect(38,y+24,width,1,LINE)
+            y += 52
+        pdf.footer()
+
+
+def core_activity_pages(pdf, result, directory):
+    if result["workload"] not in ("processes","threads","parallel_roi"):
+        return
+    title = tr("فعالیت ثبت‌شدهٔ هر هسته")
+    headers = [tr("حالت"), tr("شمارهٔ هسته"), tr("دستورهای نهایی‌شده"), tr("چرخه‌ها"), "IPC"]
+    col = (pdf.w-76)/len(headers)
+    y = None
+    for row in result["rows"]:
+        activity = row.get("core_activity")
+        if activity is None and directory:
+            activity = archived_core_activity(directory/f"case-{row['case']:03}", result["workload"], row["parameters"]["cores"])
+        if not activity:
+            continue
+        if y is None or y+41+20*len(activity)>pdf.h-67:
+            if y is not None:
+                pdf.footer()
+            pdf.header(title, LESSONS[result["experiment"]["lesson"]]["title"])
+            y = 151
+            pdf.rect(38,y,pdf.w-76,25,PAPER,4)
+            for i,text in enumerate(headers):
+                pdf.text(pdf.w-38-(i+.5)*col,y+17,text,9.5,TEAL,"center",col-6)
+            y += 30
+        label = "  ·  ".join([tr("حالت ")+fmt(row["case"]),scenario(row)])
+        pdf.text(pdf.w-38,y+13,label,10,TEAL,limit=pdf.w-76)
+        y += 20
+        for item in activity:
+            for i,key in enumerate(("case","core","instructions","cycles","ipc")):
+                value = row["case"] if key=="case" else item[key]
+                pdf.text(pdf.w-38-(i+.5)*col,y+12,fmt(value),9.2,INK,"center",col-6)
+            pdf.rect(38,y+17,pdf.w-76,.6,LINE)
+            y += 19
+        y += 5
+    if y is not None:
         pdf.footer()
 
 
@@ -358,13 +524,13 @@ def processor_pages(pdf, result):
             pdf.footer()
 
 
-def write_pdf(path, result):
+def write_pdf(path, result, directory=None):
     pdf = ClassroomPDF(path, result)
     model = LESSONS[result["experiment"]["lesson"]]
     rows = result["rows"]
-    focus = model["metrics"]
+    focus = ["time_us","dram_bytes","l3_hit_rate"] if result["experiment"]["lesson"]=="l3" else model["metrics"]
     size = 6
-    architecture_pages(pdf, result)
+    architecture_pages(pdf, result, directory)
     peak = max(r["metrics"]["time_us"] for r in rows)
     for begin in range(0, len(rows), size):
         batch = rows[begin:begin+size]
@@ -406,6 +572,9 @@ def write_pdf(path, result):
         else:
             pdf.text(pdf.w-38, y+31, tr("شرایط ثابت و روش محاسبه در صفحهٔ پایانی آمده‌اند."), 9.5, MUTED)
         pdf.footer()
+    metric_profiles(pdf, result)
+    l3_pages(pdf, result)
+    core_activity_pages(pdf, result, directory)
     processor_pages(pdf, result)
     pdf.header(tr("روش آزمایش و تنظیمات"), model["title"])
     y = 163
@@ -417,6 +586,10 @@ def write_pdf(path, result):
     params = {k:v for k,v in model["base"].items() if k not in sweep}
     params.update({k:v for k,v in result["experiment"]["parameters"].items() if k not in sweep})
     full = rows[0]["parameters"]
+    # Older result rows predate optional L3 parameters.
+    params = {k:v for k,v in params.items() if k in full}
+    if not any(r["parameters"].get("l3_kib") for r in rows):
+        params = {k:v for k,v in params.items() if not k.startswith("l3_") or k=="l3_kib"}
     fixed = ["cpu", "cores", "clock_mhz"]
     if result["workload"] != "hello":
         fixed += ["l1i_kib", "l1d_kib", "l2_kib", "prefetch"]
@@ -433,10 +606,14 @@ def write_pdf(path, result):
         col = i % 2
         x = pdf.w-38-col*262
         label = FIELDS[k]["label"].split(" (")[0]
-        val = str(v) if isinstance(v, (int, float)) else value_label(k, v)
+        unit = FIELDS[k]["unit"]
+        if k=="l3_kib" and v==0:
+            val, unit = tr("خاموش"), ""
+        else:
+            val = str(v) if isinstance(v, (int, float)) else value_label(k, v)
         baseline = y+(i//2)*23
         pdf.text(x, baseline, label, 9.2, limit=146)
-        pdf.text(x-246, baseline, f"{val} {FIELDS[k]['unit']}".strip(), 9.2, TEAL, "left", 88)
+        pdf.text(x-246, baseline, f"{val} {unit}".strip(), 9.2, TEAL, "left", 88)
         pdf.rect(x-246, baseline+6, 246, .5, LINE)
     y += ((len(params)+1)//2)*23 + 20
     pdf.text(pdf.w-38, y, tr("اثر انگشت برنامهٔ مهمان  /  SHA-256"), 9.8, MUTED)
@@ -450,6 +627,8 @@ def make_reports(directory, result):
     result["observation"] = observation(result)
     rows = result["rows"]
     keys = list(dict.fromkeys(k for row in rows for k in row["metrics"]))
+    if result["experiment"]["lesson"]=="l3" or any(row["parameters"].get("l3_kib") for row in rows):
+        keys = list(dict.fromkeys([*keys, *(k for k in METRICS if k.startswith("l3_"))]))
     params = list(result["experiment"]["parameters"])
     profiles = result["experiment"].get("processors", {})
     used = [profiles[i] for i in dict.fromkeys(r["parameters"].get("processor_id") for r in rows) if i]
@@ -471,5 +650,5 @@ def make_reports(directory, result):
             writer.writerow({"case": row["case"], **meta, **values, **{stat_headers.get(k,k):v for k,v in row["metrics"].items()}})
     for metric in [*LESSONS[result["experiment"]["lesson"]]["metrics"], *result.get("metric_definitions", {})]:
         chart_svg(directory/("chart-"+metric+".svg"), result, metric)
-    write_pdf(directory/"report.pdf", result)
+    write_pdf(directory/"report.pdf", result, directory)
 

@@ -17,7 +17,7 @@ const groups = Object.fromEntries(Object.entries({
 const mobile = matchMedia("(max-width:760px)");
 let info, doc, mode = "form", view = "work", runs = [], activeId = null, viewing = null, seen = null;
 let pending = false, polling = false, historySerial = 0, resultSerial = 0, editorSerial = 0, validationTimer;
-let chartKey = "", dataTab = "chart", libraryQuery = {work:"",runs:""};
+let dataTab = "chart", libraryQuery = {work:"",runs:""};
 const expandedGroups = new Map();
 let drafts = {};
 try { drafts = JSON.parse(localStorage.getItem("gem5-model-drafts") || "{}") || {}; } catch {}
@@ -171,6 +171,14 @@ function formSummary() {
   let total = 1, error = "";
   for (const [k,v] of Object.entries(formExperiment().parameters)) error ||= valueError(k,v);
   for (const [k,values] of Object.entries(doc.sweep)) { total *= values.length; error ||= axisError(k,values); }
+  const l3Sizes=doc.sweep.l3_kib??[doc.parameters.l3_kib??0];
+  const families=(doc.sweep.cpu??[doc.parameters.cpu]).map(cpu=>cpuFamily(cpu,doc));
+  if(families.includes("noncaching") && families.some(f=>f!=="noncaching") && l3Sizes.some(n=>n>0)){
+    error ||= translateUI("برای استفاده از L3 یک پردازندهٔ دارای کش انتخاب کنید.");
+  }
+  if(Object.keys(doc.sweep).some(k=>k.startsWith("l3_") && k!=="l3_kib") && !l3Sizes.some(n=>n>0)){
+    error ||= translateUI("برای مقایسهٔ تنظیمات داخلی L3، دست‌کم یک ظرفیت روشن انتخاب کنید.");
+  }
   if (total > 72) error = translateUI("حداکثر ۷۲ حالت در هر آزمایش مجاز است.");
   return {total,error};
 }
@@ -192,6 +200,11 @@ function renderFields(reset = false) {
   const host = $("fields"), open = new Set(Array.from(host.querySelectorAll("details[open]"), e=>e.dataset.group));
   const rendered = host.children.length > 0;
   const order = [translateUI("خط لولهٔ Minor"),translateUI("خط لولهٔ O3"),translateUI("مدل مساحت"),translateUI("کش و حافظه"),translateUI("پردازنده"),translateUI("بار کاری")];
+  const l3Group=info.fields.l3_kib.group;
+  if(doc.lesson==="l3"){
+    order.unshift(l3Group);
+    order.push(info.fields.dram_type.group);
+  }else order.push(l3Group);
   const buckets = new Map();
   for (const k of currentFields().filter(key=>key!=="cpu")) {
     const group = info.fields[k].group;
@@ -202,7 +215,9 @@ function renderFields(reset = false) {
   keys.forEach((g,index)=>{
     const det = el("details"); det.dataset.group = g; det.open = reset || !rendered ? index === 0 : open.has(g);
     const summary = el("summary"); summary.append(icon(g.includes(translateUI("کش"))?"layers":g.includes(translateUI("خط")) || g === translateUI("پردازنده")?"chip":"sliders"),el("span",g),icon("chevron","fold"));
-    const grid = el("div",null,"field-grid"); det.append(summary,grid);
+    det.append(summary);
+    if(g===l3Group)det.append(el("p",translateUI("ظرفیت «خاموش» مسیر L2 به RAM را انتخاب می‌کند. با یک ظرفیت غیرصفر، تعداد راه‌ها، تأخیر، MSHR و سیاست جایگزینی روی L3 مشترک اعمال می‌شوند."),"hint"));
+    const grid = el("div",null,"field-grid"); det.append(grid);
     for (const k of buckets.get(g)) {
       const f = info.fields[k], label = el("label"), title = el("span",f.label,"field-title");
       if (f.unit) { const u = el("bdi",f.unit,"unit"); u.dir = "ltr"; title.append(u); }
@@ -384,40 +399,7 @@ function measurementTable(data, keys, raw, file, lesson) {
   }
   table.append(head,body); wrap.append(table); return wrap;
 }
-function renderChart(holder, data, key) {
-  const [label,unit] = resultMetric(data,key);
-  const values = data.rows.map(row=>row.metrics[key]).filter(Number.isFinite);
-  const title = el("h3",label); title.id="visual-metric-title";
-  const head = el("div",null,"bar-heading"); head.append(title);
-  if(unit){const u=el("bdi",unit,"unit");u.dir="ltr";head.append(u);}
-  holder.replaceChildren(head); holder.setAttribute("aria-labelledby",title.id);
-  if (!values.length) {holder.append(el("p",translateUI("برای این شاخص مقداری ثبت نشده است."),"empty"));return;}
-  const low=Math.min(0,...values), high=Math.max(0,...values);
-  const scale=v=>high===low?0:1000*(v-low)/(high-low);
-  const list=el("ol",null,"bar-list"), ns="http://www.w3.org/2000/svg";
-  for (const row of data.rows) {
-    const item=el("li"), caption=el("div",null,"bar-caption");
-    const settings=Object.entries(row.settings).map(([field,v])=>{
-      const option=settingLabel(field,v,data.experiment);
-      const text=typeof v==="number"?format(v):option ?? String(v);
-      return info.fields[field].label+" "+text;
-    });
-    const val=row.metrics[key], value=el("bdi",Number.isFinite(val)?compactValue(val):"—","bar-value");
-    value.title=Number.isFinite(val)?format(val):translateUI("مقدار ثبت نشده");
-    const seq=el("span",format(row.case),"case-number");seq.setAttribute("aria-label",translateUI("حالت ")+format(row.case));
-    caption.append(seq,el("span",[...(!Object.hasOwn(row.settings,"cpu") && row.parameters.processor_name?[row.parameters.processor_name]:[]),...settings].join(translateUI("، ")) || translateUI("تنظیمات این اجرا")),value);item.append(caption);
-    const track=document.createElementNS(ns,"svg");track.setAttribute("viewBox","0 0 1000 8");
-    track.setAttribute("preserveAspectRatio","none");track.setAttribute("class","bar-track");track.setAttribute("aria-hidden","true");
-    if(Number.isFinite(val)){
-      const rect=document.createElementNS(ns,"rect");
-      rect.setAttribute("x",String(Math.min(scale(0),scale(val))));rect.setAttribute("y","0");
-      rect.setAttribute("width",String(Math.abs(scale(val)-scale(0))));rect.setAttribute("height","8");track.append(rect);
-    }
-    item.append(track);list.append(item);
-  }
-  holder.append(list);
-}
-function paintResults(state, data) {
+function paintResults(state, data, experiment) {
   const main = $("result-body"), content = el("div",null,"result-content"); main.replaceChildren(content);
   $("result-message").textContent = "";
   const model = info.lessons[state.lesson]; $("results-title").textContent = model.title;
@@ -433,13 +415,10 @@ function paintResults(state, data) {
           catch (e) { $("result-message").textContent = e.message; cancel.disabled = false; }
         },"soft"); line.append(cancel);
       }
-      const progress = el("progress",null,"run-progress"); progress.max=state.total; progress.value=state.done;
-      progress.setAttribute("aria-label",translateUI("پیشرفت شبیه‌سازی"));
-      const message = el("p",format(state.done)+translateUI(" از ")+format(state.total)+translateUI(" حالت · ")+state.message,"result-meta"); message.setAttribute("role","status");
-      content.append(progress,message);
     } else {
       content.append(el("pre",state.message,"failure"),link(translateUI("دریافت فایل‌های این اجرا"),base+"/bundle.zip","download-link","archive"));
     }
+    content.append(runTimeline(state,experiment));updateRunClock();
     return;
   }
   const scope = data.workload === "parallel_roi" ? translateUI("حلقهٔ مشترک هسته‌ها") : data.workload === "roi" ? translateUI("حلقهٔ اصلی"):translateUI("کل برنامه");
@@ -462,9 +441,8 @@ function paintResults(state, data) {
     if (data.rows.length > 1) stat.append(el("small",lo === hi ? translateUI("در حالت‌های اندازه‌گیری‌شده") : translateUI("کمینه تا بیشینه")));
     kpis.append(stat);
   }
-  content.append(kpis,compareRuns(state,data));
-  content.append(architectureResult(state,data));
-  if(data.rows.some(row=>row.parameters.processor_id))content.append(resultProfiles(data));
+  content.append(kpis);
+  const architecture=architectureResult(state,data);
   const tabs = el("div",null,"result-tabs"); tabs.setAttribute("role","tablist"); tabs.setAttribute("aria-label",translateUI("نمایش نتایج"));
   const chartTab = button(translateUI("نمودار"),()=>switchTab("chart")), tableTab = button(translateUI("جدول و فایل‌های خام"),()=>switchTab("table"));
   const chartPane = el("div"), tablePane = el("div");
@@ -479,17 +457,14 @@ function paintResults(state, data) {
   tabs.append(chartTab,tableTab); tabKeys(tabs); content.append(tabs,chartPane,tablePane);
   const displayed=[...model.metrics,...Object.keys(data.metric_definitions ?? {})];
   const other = [...new Set(data.rows.flatMap(row=>Object.keys(row.metrics)))].filter(k=>!displayed.includes(k) && resultMetric(data,k));
-  const choices = Object.fromEntries([...displayed,...other].map(k=>[k,resultMetric(data,k).join(" ").trim()]));
-  if (!Object.hasOwn(choices,chartKey)) chartKey = model.metrics[0];
-  const header = el("div",null,"chart-top"), label = el("label",translateUI("شاخص نمودار")), select = selectField({options:choices},chartKey);
-  select.id = "chart-metric"; label.htmlFor = select.id;
-  const save = link(translateUI("ذخیرهٔ نمودار SVG"),"#","text-btn","download"); header.append(label,select,save);
-  const holder = el("section",null,"chart-box"); chartPane.append(header,holder);
-  function chart() {
-    chartKey = select.value; renderChart(holder,data,chartKey);
-    save.href = localizedURL(file("chart-"+chartKey+".svg")+"?download");
-  }
-  select.onchange=chart; chart();
+  chartPane.append(chartStudio(data,[...new Set([...displayed,...other])],(id,axis)=>{
+    const picker=architecture.querySelector("#structure-result-case");
+    const field=architecture.querySelector("#structure-result-field");
+    if(axis && [...field.options].some(option=>option.value===axis))field.value=axis;
+    picker.value=id;picker.dispatchEvent(new Event("change"));
+  }));
+  content.append(architecture,compareRuns(state,data));
+  if(data.rows.some(row=>row.parameters.processor_id))content.append(resultProfiles(data));
   tablePane.append(measurementTable(data,displayed,true,file,state.lesson));
 
   if (other.length) {
@@ -504,6 +479,7 @@ function paintResults(state, data) {
   method.append(methodList,el("strong",translateUI("اثر انگشت برنامهٔ مهمان  /  SHA-256")),signature,
     link(translateUI("داده‌های کامل اجرا (JSON)"),file("result.json")+"?download","text-btn","braces"));
   content.append(method);
+  if(state.events?.length)content.append(runTimeline(state,experiment));
   switchTab(dataTab);
 }
 async function loadRun(id) {
@@ -514,14 +490,14 @@ async function loadRun(id) {
     if (view === "runs") {
       const previous = seen?.state;
       if (!previous || previous.id !== id || previous.status !== value.state.status ||
-          previous.done !== value.state.done || previous.message !== value.state.message) paintResults(value.state,value.result);
+          previous.done !== value.state.done || previous.message !== value.state.message || previous.phase_at !== value.state.phase_at) paintResults(value.state,value.result,value.experiment);
     }
     seen = value;
   } catch(e) { if (serial === resultSerial && view === "runs") $("result-message").textContent = e.message; }
 }
 async function openRun(id, writeRoute = false, focus = true) {
   const wasSame = view === "runs" && viewing === id && seen;
-  if (!wasSame) { seen = null; chartKey = ""; dataTab = "chart"; }
+  if (!wasSame) { seen = null; dataTab = "chart"; }
   viewing = id; setView("runs");
   if (writeRoute) route(id ? "#run="+id : "#runs");
   if (!id) { emptyResults(); return; }
@@ -533,6 +509,7 @@ async function openRun(id, writeRoute = false, focus = true) {
   await loadRun(id);
 }
 async function tick() {
+  updateRunClock();
   if (polling || (!activeId && !live(seen?.state?.status))) return;
   polling = true;
   try {

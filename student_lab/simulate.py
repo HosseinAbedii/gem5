@@ -22,7 +22,7 @@ from gem5.isas import ISA
 from gem5.resources.resource import BinaryResource
 from gem5.simulate.simulator import Simulator
 from gem5.utils.requires import requires
-from m5.objects import FIFORP, LocalBP, RandomRP, RiscvNonCachingSimpleCPU, TAGE, TournamentBP
+from m5.objects import Cache, FIFORP, L2XBar, LocalBP, RandomRP, RiscvNonCachingSimpleCPU, TAGE, TournamentBP
 from m5.params import AddrRange, NULL
 
 ROOT = Path(__file__).resolve().parent
@@ -60,6 +60,7 @@ class ClassroomCache(SelectivePrefetchCacheHierarchy):
             cache.sequential_access = p["access"] == "sequential"
             if p["replacement"] != "lru":
                 cache.replacement_policy = {"fifo": FIFORP, "random": RandomRP}[p["replacement"]]()
+        l3_enabled = p.get("l3_kib", 0) > 0
         if p["banks"] > 1:
             bits = int(math.log2(p["banks"]))
             bank_kib = p["l2_kib"] // p["banks"]
@@ -67,6 +68,20 @@ class ClassroomCache(SelectivePrefetchCacheHierarchy):
             stripe_bit = int(math.log2(bank_kib * 1024 // self._l2_assoc))
             self.extra_l2 = [L2Cache(size=f"{bank_kib}KiB", assoc=self._l2_assoc)
                              for _ in range(p["banks"] - 1)]
+        if l3_enabled:
+            cycles = p.get("l3_cycles", 24)
+            self.l3bus = L2XBar()
+            self.l3cache = Cache(size=f"{p['l3_kib']}KiB", assoc=p.get("l3_assoc", 16),
+                                 tag_latency=cycles, data_latency=cycles, response_latency=cycles,
+                                 mshrs=p.get("l3_mshrs", 32), tgts_per_mshr=12,
+                                 addr_ranges=board.mem_ranges, prefetcher=NULL)
+            replacement = p.get("l3_replacement", "lru")
+            if replacement != "lru":
+                self.l3cache.replacement_policy = {"fifo": FIFORP, "random": RandomRP}[replacement]()
+            self.l3bus.mem_side_ports = self.l3cache.cpu_side
+            # Reserve input zero for the primary L2 before appending more banks.
+            self.l2cache.mem_side.splice(self.l3bus.cpu_side_ports[0], self.l3cache.mem_side)
+        if p["banks"] > 1:
             for idx, bank in enumerate([self.l2cache, *self.extra_l2]):
                 bank.addr_ranges = [AddrRange(r.start, end=r.end, intlvBits=bits,
                                               intlvHighBit=stripe_bit + bits - 1, intlvMatch=idx)
@@ -75,7 +90,10 @@ class ClassroomCache(SelectivePrefetchCacheHierarchy):
                     if "L2" not in self._enabled_levels:
                         bank.prefetcher = NULL
                     self.l2bus.mem_side_ports = bank.cpu_side
-                    self.membus.cpu_side_ports = bank.mem_side
+                    if l3_enabled:
+                        self.l3bus.cpu_side_ports = bank.mem_side
+                    else:
+                        self.membus.cpu_side_ports = bank.mem_side
 
 
 def main():
@@ -108,7 +126,7 @@ def main():
         for wrapper in processor.get_cores():
             for attr, value in profile["native"].items():
                 setattr(wrapper.get_simobject(), attr, value)
-    if p["cpu"] == "minor" and (profile or lesson in ("minor_pipeline", "cpu")):
+    if p["cpu"] == "minor" and (profile or lesson in ("minor_pipeline", "cpu", "processes")):
         for wrapper in processor.get_cores():
             core = wrapper.get_simobject()
             core.fetch2ToDecodeForwardDelay = p["fetch_delay"]
@@ -120,11 +138,11 @@ def main():
             core.instQueues[0].numEntries = p["iq"]
             core.LQEntries, core.numROBEntries = p["lq"], p["rob"]
             core.issueWidth, core.commitWidth = p["issue_width"], p["commit_width"]
-            if profile or lesson in ("branch", "cpu"):
+            if profile or lesson in ("branch", "cpu", "processes"):
                 core.branchPred.conditionalBranchPred = {
                     "local": LocalBP, "tournament": TournamentBP, "tage": TAGE}[p["predictor"]]()
     hierarchy = NoCache() if work == "hello" or p["cpu"] == "noncaching" else ClassroomCache(p)
-    if lesson in ("ram", "cache_workshop"):
+    if lesson in ("ram", "cache_workshop", "l3"):
         dram = {"ddr3_1600": DDR3_1600_8x8, "ddr3_2133": DDR3_2133_8x8, "ddr4_2400": DDR4_2400_8x8}[p["dram_type"]]
         memory = ChanneledMemory(dram, p["mem_channels"], max(64, p["cache_line_b"]), size=f"{p['ram_mib']}MiB")
         for interface in memory.get_mem_interfaces():

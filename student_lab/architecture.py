@@ -2,11 +2,18 @@
 from i18n import language, LocalizedCatalog, tr
 from catalog import CPU_MODELS, FIELDS, LESSONS, value_label
 from illustration import PARTS, PALETTE, glyph
-from measure import METRICS
+from functools import lru_cache
+from measure import METRICS, measured_core_activity, stats_blocks
+from internals import recorded_hardware, recorded_l3, structures
 
-ARCHITECTURE_VERSION = 4
+ARCHITECTURE_VERSION = 10
 
 FIELD_MAP = {
+    "l3_kib": ("l3", "پس از خطای L2، کش مشترک L3 می‌تواند به درخواست پاسخ دهد. ظرفیت آن تعیین می‌کند چند خط اینجا جا می‌گیرد.", "dram_bytes"),
+    "l3_assoc": ("l3", "تعداد راه‌ها مشخص می‌کند چند خط با شاخص یکسان در یک مجموعهٔ L3 جا می‌گیرند.", "l3_hit_rate"),
+    "l3_cycles": ("l3", "تأخیر انتخابی جداگانه به برچسب، داده و پاسخ L3 اعمال می‌شود. تأخیر خطای اندازه‌گیری‌شده به مسیر حافظه نیز بستگی دارد.", "time_us"),
+    "l3_mshrs": ("l3", "هر ورودی MSHR در L3 وضعیت یک خط با درخواست بی‌پاسخ را پیگیری می‌کند.", "l3_miss_latency_ns"),
+    "l3_replacement": ("l3", "هنگام پر بودن یک مجموعه، سیاست جایگزینی خط قربانی را در L3 انتخاب می‌کند.", "l3_misses"),
     "cache_line_b": ("l1d","کش یک خط کامل را جابه‌جا می‌کند. اندازهٔ خط بر استفادهٔ مکانی و ترافیک اثر دارد.","l1d_misses"),
     "l2_assoc": ("l2","تعداد راه‌ها مشخص می‌کند چند خط با شاخص یکسان کنار هم در L2 می‌مانند.","l2_misses"),
     "write_buffers": ("l1d","بافرهای نوشتن، خطوط در انتظار ارسال به سطح بعد را نگه می‌دارند.","time_us"),
@@ -80,29 +87,32 @@ def node_value(key,p,lesson):
     if key=="dram": return f"{p['mem_channels']} ch · {p['ram_mib']} MiB"
     if key=="cacti": return "32 nm"
     if key=="decode" and p["cpu"]!="minor": return ""
-    if key=="work" and lesson in ("memory_total","hello","processes","threads"): return "RISC-V ELF"
-    keys = {"l1i":"l1i_kib","l1d":"l1d_kib","l2":"l2_kib","iq":"iq","lq":"lq","rob":"rob",
+    if key=="work" and lesson in ("memory_total","ram","l3","hello","processes","threads"): return "RISC-V ELF"
+    keys = {"l1i":"l1i_kib","l1d":"l1d_kib","l2":"l2_kib","l3":"l3_kib","iq":"iq","lq":"lq","rob":"rob",
             "issue":"issue_width","commit":"commit_width","work":"pattern","predict":"predictor",
             "decode":"minor_width","sram":"cell_um2","prefetch":"prefetch"}
     k = keys.get(key)
     return f"{p[k]} {FIELDS[k]['unit']}".strip() if k else ""
 
-def scene(lesson, p, field):
-    p = {**{k:f["default"] for k,f in FIELDS.items()}, **LESSONS[lesson]["base"], **p}
+def scene(lesson, p, field, actual=None):
+    p = {**{k:f["default"] for k,f in FIELDS.items()}, **LESSONS[lesson]["base"], **p, **recorded_l3(actual)}
     target, explanation, metric = FIELD_MAP[field]
     keys = topology(lesson,target,p)
-    branch = keys in (["core","l1i","l1d","l2","dram"], ["prefetch","l1i","l1d","l2"])
+    if p["l3_kib"] and "l2" in keys and "dram" in keys:
+        keys.insert(keys.index("dram"),"l3")
+    width = 724 if "l3" in keys else 574
+    branch = keys[:4] in (["core","l1i","l1d","l2"],["prefetch","l1i","l1d","l2"])
     if branch:
-        positions = [(12,55),(154,7),(154,104),(304,55),(454,55)][:len(keys)]
+        positions = [(12,55),(154,7),(154,104),(304,55),(454,55),(604,55)][:len(keys)]
     else:
-        step = 550 / len(keys)
-        positions = [(round(234+(i-(len(keys)-1)/2)*step),55) for i in range(len(keys))]
+        step = (width-24)/len(keys)
+        positions = [(round(12+(i+.5)*step-53),55) for i in range(len(keys))]
     if keys[0]=="prefetch":
         levels = {"none":(),"i":(1,),"d":(2,),"l2":(3,),"id":(1,2),"il2":(1,3),"dl2":(2,3),
                   "all":(1,2,3),"stock":(1,2,3),"stride_i":(1,),"stride_inst":(1,)}[p["prefetch"]]
         pairs = [(0,dest) for dest in levels]
     elif keys==["rob","commit","dram"]: pairs = [(0,1)]
-    elif branch: pairs = [(0,1),(0,2),(1,3),(2,3),(3,4)]
+    elif branch: pairs = [(0,1),(0,2),(1,3),(2,3), *zip(range(3,len(keys)-1),range(4,len(keys)))]
     elif keys[-1]=="sram": pairs = [(0,3),(1,3),(2,3)]
     else: pairs = list(zip(range(len(keys)-1), range(1,len(keys))))
     edges = []
@@ -124,6 +134,9 @@ def scene(lesson, p, field):
             detail = f"{value_label(field,p[field])} {FIELDS[field]['unit']}".strip()
         nodes.append(dict(key=key,x=x,y=y,title=title,name=name,value=detail,fields=fields,
                           color=PALETTE[kind],glyph=glyph(key,p,field if key==target else None)))
+    if target=="l3" and not p["l3_kib"]:
+        explanation = (tr("این حالت مرجع L3 ندارد. درخواستِ عبوری از L2 مستقیم به گذرگاه حافظه می‌رود.") if "l2" in keys
+                       else tr("در این پیکربندی، هر هسته از مسیر مستقیم به حافظهٔ اصلی وصل است."))
     if field=="cpu":
         explanation = CPU_MODELS[p["cpu"]][1]
     if "processor_name" in p:
@@ -131,17 +144,28 @@ def scene(lesson, p, field):
     if lesson=="energy" and field=="commit_width":
         explanation += tr(" انرژی در تراشه‌های DRAM با بازاجرای همین بازه محاسبه می‌شود.")
     if keys[0]=="core" and branch:
-        walk = ["core","l1i" if target=="l1i" else "l1d","l2","dram"]
+        walk = ["core","l1i" if target=="l1i" else "l1d",*keys[3:]]
     elif keys[0]=="prefetch":
         walk = ["prefetch", *[keys[index] for index in levels]]
     elif keys[-1]=="sram":
         walk = [target if target!="sram" else "l1d","sram"]
     else:
         walk = keys
-    return dict(width=574,height=187,target=target,field=field,processor=p.get("processor_id",p["cpu"]),part=PARTS[target][1],explanation=explanation,walk=walk,
-                value=p["processor_name"] if field=="cpu" and "processor_name" in p else value_label(field,p[field]),unit=FIELDS[field]["unit"],nodes=nodes,edges=edges,metric=metric)
+    return dict(internals=structures(lesson, p, actual, field), hardware_source="recorded" if actual else "settings",
+                width=width,height=187,target=target,field=field,processor=p.get("processor_id",p["cpu"]),part=PARTS[target][1],explanation=explanation,walk=walk,
+                value=p["processor_name"] if field=="cpu" and "processor_name" in p else value_label(field,p[field]),unit="" if field=="l3_kib" and not p[field] else FIELDS[field]["unit"],nodes=nodes,edges=edges,metric=metric)
 
-def measured(result, field=None, case=None):
+@lru_cache(maxsize=144)
+def archived_core_activity(directory, workload, count):
+    if not (directory/"stats.txt").is_file():
+        return []
+    blocks = stats_blocks(directory)
+    if not blocks:
+        return []
+    return measured_core_activity(blocks[-1] if workload=="parallel_roi" else blocks[0],count)
+
+
+def measured(result, field=None, case=None, directory=None):
     doc, rows = result["experiment"], result["rows"]
     field = field or default_field(doc)
     if field not in LESSONS[doc["lesson"]]["fields"]:
@@ -171,9 +195,17 @@ def measured(result, field=None, case=None):
                 changes.append((part,attr,a.get(key,tr("مقدار کلاس")),b.get(key,tr("مقدار کلاس"))))
 
     def frame(r):
-        picture = scene(doc["lesson"],r["parameters"],field)
+        folder = directory / f"case-{r['case']:03}" if directory else None
+        actual = recorded_hardware(folder) if folder else None
+        picture = scene(doc["lesson"],r["parameters"],field,actual)
+        if result.get("workload") in ("processes","threads","parallel_roi"):
+            activity = r.get("core_activity")
+            if activity is None and folder:
+                activity = archived_core_activity(folder,result["workload"],r["parameters"]["cores"])
+            if activity:
+                picture["internals"]["cores"]["activity"] = activity
         readings = {"core":("ipc","IPC"),"l1d":("l1d_misses","miss"),"l1i":("l1i_misses","miss"),
-                    "l2":("l2_misses","miss"),"iq":("iq_full","full"),"lq":("lq_full","full"),
+                    "l2":("l2_misses","miss"),"l3":("l3_hits","hit"),"iq":("iq_full","full"),"lq":("lq_full","full"),
                     "rob":("rob_full","full"),"issue":("issue_full","at limit"),"commit":("commit_full","at limit"),
                     "predict":("branch_misses","mispred."),"prefetch":("prefetches","issued"),
                     "cacti":("cache_nj","nJ"),"sram":("area_mm2","mm²"),"dram":("dram_bytes","B")}

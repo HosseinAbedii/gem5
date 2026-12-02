@@ -2,6 +2,7 @@
 from i18n import LocalizedCatalog, tr
 import configparser
 import json
+import math
 import subprocess
 import re
 import sys
@@ -15,6 +16,11 @@ sys.path.insert(0, str(COURSE_TOOLS))
 from run_phase05_dram_energy import DRAM, rank_energy, stats_blocks
 
 METRICS = {
+    "l3_accesses": ("دسترسی‌های تقاضا به L3", ""),
+    "l3_hits": ("برخوردهای تقاضا در L3", ""),
+    "l3_misses": ("خطاهای تقاضا در L3", ""),
+    "l3_hit_rate": ("نرخ برخورد تقاضا در L3", "%"),
+    "l3_miss_latency_ns": ("تأخیر میانگین خطای تقاضا در L3", "ns"),
     "dram_read_bw": ("پهنای باند خواندن DRAM", "MB/s"), "dram_latency_ns": ("تأخیر میانگین خواندن DRAM", "ns"),
     "dram_row_hit": ("نرخ برخورد ردیف در خواندن", "%"), "dram_reads": ("برست‌های خواندن DRAM", ""),
     "dram_writes": ("برست‌های نوشتن DRAM", ""), "dram_read_bytes": ("بایت‌های خوانده‌شده از DRAM", "B"),
@@ -93,6 +99,100 @@ def configuration(directory):
     return cfg
 
 
+def _stat_int(stats, key):
+    if key not in stats:
+        return None
+    try:
+        return int(stats[key])
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _stat_float(stats, key):
+    if key not in stats:
+        return None
+    try:
+        value = float(stats[key])
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def measured_core_activity(stats, count):
+    """Return measured per-core cycles, committed instructions, and IPC.
+
+    gem5 uses an unindexed core path for a one-core board and zero-based
+    coresN paths for multi-core boards. Missing or invalid counters stay
+    None. simInsts is used only for one core, where it cannot be
+    duplicated across cores.
+    """
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        raise ValueError("count must be a positive integer")
+
+    activity = []
+    for index in range(count):
+        prefix = ("board.processor.cores.core" if count == 1
+                  else f"board.processor.cores{index}.core")
+        cycles = _stat_int(stats, prefix + ".numCycles")
+
+        instructions = None
+        has_per_core_counter = False
+        for suffix in ("commitStats0.numInsts", "committedInsts", "thread_0.numInsts"):
+            key = prefix + "." + suffix
+            if key in stats:
+                instructions = _stat_int(stats, key)
+                has_per_core_counter = True
+                break
+        if not has_per_core_counter and count == 1:
+            instructions = _stat_int(stats, "simInsts")
+
+        ipc = (float(instructions / cycles)
+               if instructions is not None and cycles not in (None, 0) else None)
+        if ipc is None:
+            ipc = _stat_float(stats, prefix + ".ipc")
+        activity.append({"core": index, "cycles": cycles,
+                         "instructions": instructions, "ipc": ipc})
+    return activity
+
+
+def l3_metrics(cfg, stats, p, tick_frequency):
+    """Check the instantiated cache and every L2 port before attributing measurements to L3."""
+    prefix = "board.cache_hierarchy."
+    name = prefix+"l3cache"
+    size = p.get("l3_kib",0)
+    if not size and name not in cfg:
+        return {}
+    if not size or name not in cfg:
+        raise ValueError(tr("وجود کش L3 در config.ini با حالت انتخاب‌شده یکسان نیست."))
+    cache = cfg[name]
+    cycles = p["l3_cycles"]
+    expected = {"size":size*1024, "assoc":p["l3_assoc"], "mshrs":p["l3_mshrs"],
+                "tag_latency":cycles, "data_latency":cycles, "response_latency":cycles}
+    policy = {"lru":"LRURP", "fifo":"FIFORP", "random":"RandomRP"}[p["l3_replacement"]]
+    if (cache.get("type")!="Cache" or any(cache.get(key)!=str(value) for key,value in expected.items())
+            or cfg.get(cache.get("replacement_policy",""),"type",fallback="")!=policy):
+        raise ValueError(tr("هندسه، زمان‌بندی یا سیاست L3 با config.ini هم‌خوان نیست."))
+    banks = [cfg[s] for s in cfg if re.fullmatch(r"board\.cache_hierarchy\.(?:l2cache|extra_l2\d*)",s)]
+    def peer(port):
+        return port.partition("[")[0]
+    if (len(banks)!=p["banks"] or any(peer(bank["mem_side"])!=prefix+"l3bus.cpu_side_ports" for bank in banks)
+            or peer(cache["cpu_side"])!=prefix+"l3bus.mem_side_ports"
+            or peer(cache["mem_side"])!=prefix+"membus.cpu_side_ports"):
+        raise ValueError(tr("اتصال بانک‌های L2 به L3 و گذرگاه حافظه در config.ini تأیید نشد."))
+    if p["cpu"]=="atomic":
+        return {}
+    # gem5 suppresses zero entries in these demand-count vectors.
+    hits = int(stats.get(name+".demandHits::total",0))
+    misses = int(stats.get(name+".demandMisses::total",0))
+    accesses = int(stats.get(name+".demandAccesses::total",0))
+    if hits + misses != accesses:
+        raise ValueError(tr("مجموع برخوردها و خطاهای L3 با تعداد دسترسی‌های تقاضا برابر نیست."))
+    ticks = stats.get(name+".demandMissLatency::total")
+    return dict(l3_accesses=accesses, l3_hits=hits, l3_misses=misses,
+                l3_hit_rate=100*hits/accesses if accesses else None,
+                l3_miss_latency_ns=float(ticks)*1e9/tick_frequency/misses if misses and ticks is not None else None)
+
+
 def read_case(directory, case):
     validate_guest(directory, case)
     work, p = case["workload"], case["parameters"]
@@ -117,7 +217,7 @@ def read_case(directory, case):
             raise ValueError(tr("عرض هسته یا روش دسترسی حافظه با مدل اتمی انتخاب‌شده یکسان نیست."))
     if profile and any(int(cfg[k][attr]) != v for k in cores for attr, v in profile["native"].items()):
         raise ValueError(tr("پارامترهای اختصاصی کلاس با config.ini هم‌خوان نیست."))
-    if p["cpu"]=="minor" and (profile or case["lesson"] in ("minor_pipeline","cpu")):
+    if p["cpu"]=="minor" and (profile or case["lesson"] in ("minor_pipeline","cpu","processes")):
         fields = {"fetch2ToDecodeForwardDelay":"fetch_delay","decodeToExecuteForwardDelay":"decode_delay","decodeInputWidth":"minor_width"}
         if any(int(cfg[k][setting]) != p[field] for k in cores for setting,field in fields.items()):
             raise ValueError(tr("مراحل Minor با پارامترهای درخواستی یکسان نیستند."))
@@ -127,6 +227,7 @@ def read_case(directory, case):
         raise ValueError(tr("بازهٔ آماری خالی است"))
     metrics = dict(time_us=ticks * 1e6 / freq, cycles=cycles, instructions=inst,
                    ipc=inst / cycles, cpi=cycles / inst)
+    metrics.update(l3_metrics(cfg,s,p,freq))
     if len(cores) == 1:
         for key in ("ipc", "cpi"):
             if cores[0] + "." + key in s:
@@ -136,7 +237,7 @@ def read_case(directory, case):
     ctrl = "board.memory.mem_ctrl."
     if p["cpu"] not in ("atomic","noncaching") and ctrl+"bytesReadSys" in s and ctrl+"bytesWrittenSys" in s:
         metrics["dram_bytes"] = int(s[ctrl+"bytesReadSys"]) + int(s[ctrl+"bytesWrittenSys"])
-    if case["lesson"] in ("ram", "cache_workshop"):
+    if case["lesson"] in ("ram", "cache_workshop", "l3"):
         ctrl_names = [k for k in cfg if re.fullmatch(r"board\.memory\.mem_ctrl\d*", k)]
         ranges = cfg["board"]["mem_ranges"].split(":")
         if (len(ctrl_names)!=p["mem_channels"] or len(ranges)!=2 or int(ranges[1])-int(ranges[0])!=p["ram_mib"]*2**20
@@ -147,15 +248,16 @@ def read_case(directory, case):
             dram = cfg[ctrl_name+".dram"]
             if abs(int(dram["tCK"])-freq*2e-6/rate)>1.1 or dram["page_policy"]!=p["page_policy"]:
                 raise ValueError(tr("زمان‌بندی یا سیاست ردیف DRAM با پیکربندی انتخابی یکسان نیست."))
-        def dram_sum(name):
-            return sum(int(s[ctrl_name+".dram."+name]) for ctrl_name in ctrl_names)
-        reads, writes = dram_sum("readBursts"), dram_sum("writeBursts")
-        rd_bytes, wr_bytes = dram_sum("dramBytesRead"), dram_sum("dramBytesWritten")
-        metrics.update(dram_reads=reads, dram_writes=writes, dram_read_bytes=rd_bytes, dram_write_bytes=wr_bytes,
-                       dram_read_bw=rd_bytes*freq/ticks/1e6,
-                       dram_latency_ns=dram_sum("totMemAccLat")*1e9/freq/reads if reads else None,
-                       dram_row_hit=100*dram_sum("readRowHits")/reads if reads else None,
-                       dram_bytes=sum(int(s[k+"."+stat]) for k in ctrl_names for stat in ("bytesReadSys","bytesWrittenSys")))
+        if p["cpu"] not in ("atomic","noncaching"):
+            def dram_sum(name):
+                return sum(int(s[ctrl_name+".dram."+name]) for ctrl_name in ctrl_names)
+            reads, writes = dram_sum("readBursts"), dram_sum("writeBursts")
+            rd_bytes, wr_bytes = dram_sum("dramBytesRead"), dram_sum("dramBytesWritten")
+            metrics.update(dram_reads=reads, dram_writes=writes, dram_read_bytes=rd_bytes, dram_write_bytes=wr_bytes,
+                           dram_read_bw=rd_bytes*freq/ticks/1e6,
+                           dram_latency_ns=dram_sum("totMemAccLat")*1e9/freq/reads if reads else None,
+                           dram_row_hit=100*dram_sum("readRowHits")/reads if reads else None,
+                           dram_bytes=sum(int(s[k+"."+stat]) for k in ctrl_names for stat in ("bytesReadSys","bytesWrittenSys")))
     if work == "parallel_roi":
         metrics["dram_bytes"] = int(s.get(DRAM+".dramBytesRead", 0)) + int(s.get(DRAM+".dramBytesWritten", 0))
     if work == "hello" or p["cpu"] == "noncaching":

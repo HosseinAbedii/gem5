@@ -24,10 +24,11 @@ The Python entry point requires Python 3.10 or later. A build path can also be s
 
 ## Run a lesson
 
-1. Choose one of the 24 lessons in the library. Each begins with an architecture question and a runnable configuration.
+1. Choose one of the 25 lessons in the library. Each begins with an architecture question and a runnable configuration.
 2. Select a processor and edit the form. Select a field to highlight its component on the diagram, or select a component to reach its settings.
-3. Add a comparison axis and choose its values. With multiple axes, the lab runs every combination up to 72 cases. A value on an axis overrides the corresponding fixed value.
-4. Run the experiment. After the guest completes, **Run results** shows the recorded cases. Reuse an earlier run's settings to open an editable copy.
+3. Use **Processor cores** to select 1, 2 or 4 cores, or compare all three. From a single-core lesson, this opens the parallel processing workshop with the selected CPU. The same array reduction is divided between the simulated cores. Select **Core layout** to inspect private caches, the shared L2, and the recorded activity per core in a completed run.
+4. Add a comparison axis and choose its values. With multiple axes, the lab runs every combination up to 72 cases. A value on an axis overrides the corresponding fixed value.
+5. Run the experiment. **Run progress** shows the active settings, completed cases, elapsed time and timestamped events through measurement and PDF generation. Results keep the event history. Reuse an earlier run's settings to open an editable copy.
 
 | Topic | What to vary | Measurements to inspect |
 |---|---|---|
@@ -38,6 +39,12 @@ The Python entry point requires Python 3.10 or later. A build path can also be s
 | Energy and area | L1D capacity, SRAM cell size and commit width | CACTI cache estimates, DRAMPower energy and power, estimated data-array area |
 
 The lessons run user programs in RISC-V syscall emulation. Atomic CPU timings use an approximation. NonCachingSimpleCPU bypasses the caches. The shared-L2 contention lesson uses its fixed O3 configuration. Full-system boot, Ruby protocols and other guest ISAs require their own gem5 configurations.
+
+## Explore a shared L3 cache
+
+Open **Shared L3 cache workshop** to compare L3 off, 256 KiB and 1024 KiB. The same guest scans 512 KiB three times with a 64 KiB L2. Select a case to see the physical path to DRAM, cache sets, ways and line size. You can also vary the L3 capacity, associativity, stage latency, MSHRs and replacement policy in the cache, memory, CPU and parallel workshops.
+
+The results compare simulated time and memory-controller traffic with L3 demand accesses, hits, misses, hit rate and mean miss latency. L3 counters are blank when the level is off. Atomic mode provides a structural configuration with approximate timing. Use TimingSimple, Minor or O3 for timed cache counters. For a multicore run, select **Processor cores** to open the parallel workload and share one L3 across the cores and L2 banks.
 
 ## Build a processor profile
 
@@ -51,7 +58,7 @@ Choose a reference run and case, then a case from the open result. The reference
 
 Speedup over the reference is its simulated time divided by the selected time. The comparison lists changed settings and checks workload identity, measurement scope and gem5 version. Vary one setting at a time to investigate its effect. Use the architecture view to locate relevant counters. The method section records how the interval was measured and includes the guest SHA-256 digest. The main memory workshop includes guest startup and initialization. Read latency and row-hit rates are weighted by read bursts across channels. A larger simulated RAM can produce the same timing when the working set already fits.
 
-**Print or save this comparison as PDF** keeps the chosen reference, case and visible counters. The **PDF report** covers the full run with architectural illustrations, case charts, measurements and method. You can inspect any available metric in the chart selector and download it as SVG.
+**Print or save this comparison as PDF** keeps the chosen reference, case and visible counters. The **PDF report** covers the full run with architectural illustrations, case charts, measurements and method. Inspect a parameter response, a two-axis heatmap, the relationship between two metrics, a component breakdown, or ranked cases. Available views depend on the measurements. Select a mark to inspect the recorded CPU, cache or RAM for that case. The workbench previews those same components as you edit. Save the selected chart as SVG or print it to PDF.
 
 | File | Contents |
 |---|---|

@@ -23,7 +23,7 @@ function processorControls() {
   host.hidden=false;
   const model=info.lessons[source.lesson], cpus=processorOptions(model,source), compared=Object.hasOwn(source.sweep,"cpu");
   const selected=compared ? source.sweep.cpu : [source.parameters.cpu ?? model.base.cpu];
-  const signature=JSON.stringify([source.lesson,selected,cpus,mode,compared]);
+  const signature=JSON.stringify([source.lesson,selected,cpus,mode,compared,source.parameters.cores,source.sweep.cores]);
   if (signature===processorKey) return;
   processorKey=signature;
   const oldFocus=host.contains(document.activeElement) ? document.activeElement.id : null;
@@ -47,7 +47,7 @@ function processorControls() {
       for (const id of cpus) {
         const c=el("input"); c.type="checkbox";c.id="cpu-choice-"+id;c.checked=selected.includes(id);
         const item=el("label");item.title=profileFor(id,source)?.simobject ?? info.processors[id]?.[1];item.append(c,el("bdi",cpuName(id,source)));
-        c.onchange=()=>{doc.sweep.cpu=c.checked ? [...selected,id] : selected.filter(k=>k!==id);changeProcessor();};
+        c.onchange=()=>{doc.sweep.cpu=c.checked ? [...selected,id] : selected.filter(k=>k!==id);changeProcessor(c.checked ? id : previewedCpu);};
         choices.append(item);
       }
       host.append(choices);
@@ -66,12 +66,17 @@ function processorControls() {
   if(mode==="form") {
     const add=button(translateUI("ساخت یا افزودن پردازنده"),openProcessor,"profile-open","plus");add.id="add-processor";host.append(add);
   }
+  host.append(coreCountControls(source));
   if (oldFocus) $(oldFocus)?.focus({preventScroll:true});
 }
-function changeProcessor() {
+function changeProcessor(preferred = null) {
   const allowed=currentFields(), removed=Object.keys(doc.sweep).filter(k=>!allowed.includes(k));
   removed.forEach(k=>delete doc.sweep[k]);
-  focusField="cpu";previewCase=1;renderAxes();renderFields(true);
+  focusField="cpu";
+  const axes=Object.keys(doc.sweep), index=doc.sweep.cpu?.indexOf(preferred) ?? -1;
+  const stride=axes.slice(axes.indexOf("cpu")+1).reduce((n,k)=>n*doc.sweep[k].length,1);
+  previewCase=index>0 ? 1+index*stride : 1;
+  renderAxes();renderFields(true);
   if(!doc.sweep.cpu && doc.lesson==="cpu"){
     const knob=({o3:"iq",minor:"minor_width",atomic:"atomic_width",noncaching:"atomic_width"})[cpuFamily(doc.parameters.cpu,doc)];
     const group=$("field-"+knob)?.closest("details");if(group)group.open=true;
@@ -129,6 +134,7 @@ const partNotes = {
   core:translateUI("هسته دستور را اجرا می‌کند و برای واکشی کد یا خواندن و نوشتن داده درخواست می‌فرستد."),
   l1d:translateUI("خط داده ابتدا در کش خصوصی هسته جست‌وجو می‌شود. در صورت پیدا شدن، پاسخ از همین سطح برمی‌گردد."),
   l1i:translateUI("واحد واکشی، خط دستور را در کش خصوصی کد جست‌وجو می‌کند."),
+  l3:translateUI("آخرین کش مشترک درخواست را بررسی می‌کند. برخورد در L3 می‌تواند یک مراجعه به DRAM را حذف کند."),
   l2:translateUI("اگر خط در L1 پیدا نشود، درخواست می‌تواند از L2 پاسخ بگیرد."),
   dram:translateUI("کنترلر حافظه به حافظهٔ اصلی دسترسی دارد. درخواست‌های خارج از کش می‌توانند به اینجا برسند."),
   prefetch:translateUI("پیش‌واکش، خطی را پیش از تقاضای برنامه برای سطح انتخاب‌شده درخواست می‌کند."),
@@ -179,7 +185,9 @@ function pickPart(node) {
   if(input) { const details=input.closest("details");if(details)details.open=true;input.focus(); }
   updateArchitecture();
 }
+let workInternals;
 function resetArchitecture() {
+  $("work-internals").hidden=true;workInternals=null;
   focusField=null;previewCase=1;previewKey="";processorKey="";jsonExperiment=null;previewedCpu=null;
 }
 function updateArchitecture() {
@@ -194,7 +202,9 @@ function updateArchitecture() {
   if(previewKey===key)return;
   previewKey=key;clearTimeout(previewTimer);const serial=++previewSerial;
   const map=$("diagram"), caption=$("map-caption");
+  const stand=$("work-internals");
   if(!okay) {
+    stand.hidden=true;
     $("tune-cpu").hidden=true;previewedCpu=null;
     map.replaceChildren();$("map-walk").replaceChildren();$("map-case-label").hidden=true;
     caption.textContent=mode==="json" && !jsonState.error?translateUI("در حال بررسی تنظیمات…"):translateUI("با اصلاح ورودی، نقشهٔ همین تنظیمات نمایش داده می‌شود.");
@@ -205,6 +215,8 @@ function updateArchitecture() {
       const data=await request("/api/architecture",{experiment:source,field,case:previewCase});
       if(serial!==previewSerial)return;
       const pic=data.scene;previewedCpu=pic.processor;
+      if(!workInternals){workInternals=hardwareInspector("work-structure");stand.replaceChildren(workInternals.root);}
+      stand.hidden=false;workInternals.update(pic,null,translateUI("پیش‌نمایش تنظیمات")+translateUI(" · حالت ")+format(data.case));
       $("tune-cpu").hidden=mode!=="form" || !doc.sweep.cpu || doc.lesson!=="cpu";
       map.replaceChildren(circuit(pic,mode==="form"?pickPart:null));
       caption.replaceChildren(mapLabel(pic),el("span",pic.explanation));
@@ -213,7 +225,7 @@ function updateArchitecture() {
       data.cases.forEach((v,i)=>{const o=el("option",translateUI("حالت ")+format(i+1)+(v?" · "+v:""));o.value=i+1;picker.append(o);});
       picker.value=data.case;$("map-case-label").hidden=data.cases.length<2;
       $("view-edit-map").textContent=translateUI("روی نقشه · ")+pic.part;
-    } catch(e) { if(serial===previewSerial){map.replaceChildren();caption.textContent=e.message;previewKey="";} }
+    } catch(e) { if(serial===previewSerial){stand.hidden=true;map.replaceChildren();caption.textContent=e.message;previewKey="";} }
   },50);
 }
 function architectureResult(state, data) {
@@ -224,19 +236,20 @@ function architectureResult(state, data) {
   const axes=Object.keys(doc.sweep);
   const keys=axes.length ? axes : compatibleFields(model,doc);
   const fieldLabel=el("label",translateUI("پارامتر روی نقشه")),fieldSelect=selectField({options:Object.fromEntries(keys.map(k=>[k,info.fields[k].label]))},keys[0]);
-  fieldLabel.append(fieldSelect);
+  fieldSelect.id="structure-result-field";fieldLabel.append(fieldSelect);
   const caseLabel=el("label",translateUI("حالت اندازه‌گیری")),caseSelect=el("select");
   for (const r of data.rows){
     const settings=Object.entries(r.settings).map(([k,v])=>String(settingLabel(k,v,doc))+(info.fields[k].unit?" "+info.fields[k].unit:""));
     const o=el("option",translateUI("حالت ")+format(r.case)+(settings.length?" · "+settings.join(translateUI("، ")):""));
     o.value=r.case;caseSelect.append(o);
   }
-  caseLabel.append(caseSelect);heading.append(fieldLabel,caseLabel);
+  caseSelect.id="structure-result-case";caseLabel.append(caseSelect);heading.append(fieldLabel,caseLabel);
   const figure=el("figure",null,"measured-figure"), controls=el("div",null,"frame-tabs");
   const legend=el("small",translateUI("عددهای طلایی روی قطعه‌ها از آمار همین حالت‌اند."),"reading-legend");
   controls.setAttribute("role","group");controls.setAttribute("aria-label",translateUI("نمای مرجع و حالت انتخابی"));
   const diagram=el("div",null,"circuit"),caption=el("figcaption",null,"map-caption");
   const walk=el("div");figure.append(controls,diagram,caption,legend,walk);panel.append(figure);
+  const inside=hardwareInspector("result-structure");inside.root.hidden=true;panel.append(inside.root);
   const evidence=el("div",null,"arch-evidence");evidence.setAttribute("aria-live","polite");panel.append(evidence);
   let generation=0, selected=null;
   function show(view) {
@@ -245,6 +258,8 @@ function architectureResult(state, data) {
     const buttons=[];
     function display(i) {
       const frame=frames[i], pic=frame.scene;
+      const label=pic.hardware_source==="recorded"?translateUI("پیکربندی ثبت‌شدهٔ gem5"):translateUI("تنظیمات ذخیره‌شدهٔ آزمایش");
+      inside.update(pic,data.rows.find(r=>r.case===frame.case)?.metrics,label+translateUI(" · حالت ")+format(frame.case));
       buttons.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));
       diagram.replaceChildren(circuit(pic));
       caption.replaceChildren(mapLabel(pic),el("span",pic.explanation));
@@ -282,7 +297,7 @@ function architectureResult(state, data) {
     try {
       const value=await request("/api/runs/"+state.id+"/architecture",{field,case:which});
       if(serial===generation)show(value);
-    }catch(e){if(serial===generation){diagram.replaceChildren();controls.replaceChildren();caption.textContent=e.message;evidence.replaceChildren();}}
+    }catch(e){if(serial===generation){inside.root.hidden=true;diagram.replaceChildren();controls.replaceChildren();caption.textContent=e.message;evidence.replaceChildren();}}
     finally{if(serial===generation)panel.setAttribute("aria-busy","false");}
   }
   fieldSelect.onchange=()=>load(fieldSelect.value,null);
@@ -299,11 +314,22 @@ function watchArchitecture() {
   $("view-edit-map").onclick=()=>{$("architecture-view").focus();$("architecture-view").scrollIntoView({block:"center"});};
   function locate(e) {
     const target=e.target.closest("[data-field]");
-    if(target && focusField!==target.dataset.field){focusField=target.dataset.field;updateArchitecture();}
+    if(!target || focusField===target.dataset.field)return;
+    focusField=target.dataset.field;
+    const sizes=doc.sweep.l3_kib;
+    if(focusField.startsWith("l3_") && focusField!=="l3_kib" && sizes?.some(n=>n>0)){
+      const axes=Object.keys(doc.sweep), stride=axes.slice(axes.indexOf("l3_kib")+1).reduce((n,k)=>n*doc.sweep[k].length,1);
+      const slot=Math.floor((previewCase-1)/stride)%sizes.length;
+      if(sizes[slot]===0)previewCase+=(sizes.findIndex(n=>n>0)-slot)*stride;
+    }
+    updateArchitecture();
   }
   $("form-pane").addEventListener("focusin",locate);
   $("form-pane").addEventListener("change",locate);
-  $("cpu-controls").addEventListener("focusin",()=>{if(focusField!=="cpu"){focusField="cpu";updateArchitecture();}});
+  $("cpu-controls").addEventListener("focusin",event=>{
+    const field=event.target.closest(".core-counts")&&current().fields.includes("cores")?"cores":"cpu";
+    if(focusField!==field){focusField=field;updateArchitecture();}
+  });
   const raw=$("json-box");
   function locateJson() {
     const key=[...raw.value.slice(0,raw.selectionStart).split("\n").at(-1).matchAll(/"([a-z][a-z0-9_]*)"/g)]

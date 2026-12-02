@@ -24,7 +24,8 @@ from measure import METRICS
 from processors import SUGGESTED, SUGGESTIONS, available, library, normalize, save, verify
 from runner import DEFAULT_OUTPUT, ROOT, RUN_ID, discover, dump, history, load, new_run, recorded_counters, run_experiment, status
 
-WEB_FILES = {"/": "index.html", "/app.js": "app.js", "/style.css": "style.css", "/architecture.js": "architecture.js", "/processors.js": "processors.js", "/processors.css": "processors.css", "/comparison.js": "comparison.js", "/locale.js": "locale.js",
+WEB_FILES = {**{"/"+name:name for name in ("internals.js", "topology.js", "plots.js", "chart-studio.js", "run-progress.js", "study.css")},
+             "/": "index.html", "/app.js": "app.js", "/style.css": "style.css", "/architecture.js": "architecture.js", "/processors.js": "processors.js", "/processors.css": "processors.css", "/comparison.js": "comparison.js", "/locale.js": "locale.js",
              "/Shabnam-400.woff2": "Shabnam-400.woff2", "/Shabnam-700.woff2": "Shabnam-700.woff2"}
 FILE_PATTERN = re.compile(r"(?:experiment\.json|result\.json|report\.pdf|measurements\.csv|chart-[a-z_0-9]+\.svg|"
                           r"case-[0-9]{3}/(?:energy/)?(?:stats\.txt|config\.ini|config\.json|case\.json|run\.log|worker-[0-3]\.txt|core[0-3]\.bin|release\.flag|work_manifest\.csv))")
@@ -72,7 +73,7 @@ class Classroom:
                 stage = cached.with_suffix(".tmp")
                 data = localized_result(result)
                 if metric is None:
-                    write_pdf(stage, data)
+                    write_pdf(stage, data, directory)
                 else:
                     chart_svg(stage, data, metric)
                 stage.replace(cached)
@@ -207,7 +208,7 @@ class Handler(BaseHTTPRequestHandler):
             if arch and RUN_ID.fullmatch(arch[1]) and isinstance(data, dict):
                 result = load(self.app.output/arch[1]/"result.json")
                 from report import localized_result
-                return self.reply(measured(localized_result(result), data.get("field"), data.get("case")))
+                return self.reply(measured(localized_result(result), data.get("field"), data.get("case"), self.app.output/arch[1]))
             if path == "/api/engine":
                 return self.reply(self.app.find_engine(data))
             if path == "/api/run":
