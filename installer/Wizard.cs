@@ -58,7 +58,8 @@ namespace Gem5Classroom {
                 side.Controls.Add(stages[i], 0, i + 2);
             }
             var languageButton = new Button();
-            ButtonStyle(languageButton, Language.English ? "فارسی" : "English", false);
+            ButtonStyle(languageButton, Language.English ? "فا" : "en", false);
+            languageButton.AccessibleName = Language.English ? "Switch to Persian" : "تغییر زبان به انگلیسی";
             languageButton.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             languageButton.Click += (sender, e) => {
                 if (busy) return;

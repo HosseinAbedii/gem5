@@ -35,7 +35,9 @@ function applyStaticLanguage() {
   }
   const button = document.getElementById("language-switch");
   const next = labLanguage === "fa" ? "en" : "fa";
-  button.textContent = next === "en" ? "English" : "فارسی";
+  button.textContent = next === "en" ? "en" : "فا";
+  button.setAttribute("aria-label", next === "en" ? "Switch to English" : "تغییر زبان به فارسی");
+  button.title = next === "en" ? "تغییر زبان به انگلیسی" : "Switch to Persian";
   button.lang = next;
   button.addEventListener("click", () => {
     remember();
