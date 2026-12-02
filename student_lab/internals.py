@@ -307,8 +307,36 @@ def core_layout(p, actual, attached):
     return d.data
 
 
+def ruby_network(p):
+    count = p["cores"]
+    single = p["noc_topology"] == "crossbar"
+    d = Diagram(tr("کش‌های خصوصی و مسیر پیام‌های Garnet"),
+                tr("هر هسته یک کش یکپارچهٔ ۳۲ کیبی‌بایتی دارد. دایرکتوری مالک خط را دنبال می‌کند. کنترلرها درخواست و داده را از مسیریاب‌های Garnet عبور می‌دهند."))
+    endpoints = count + 1
+    xs = [round(45 + i * 500 / (endpoints-1)) for i in range(endpoints)]
+    for i, x in enumerate(xs):
+        d.box(x-39, 6, 78, f"CPU {i}" if i<count else "DDR3",
+              "Ruby L1" if i<count else "Directory", TEAL if i<count else AMBER)
+        if single:
+            d.wire((x,58),(x,75),(295,75),(295,102))
+        else:
+            d.wire((x,58),(x,102))
+            if i:
+                d.wire((xs[i-1]+24,125),(x-24,125))
+    for i,x in enumerate([295] if single else xs):
+        d.box(x-24,102,48,f"R{i}",color=BLUE)
+    d.fact(tr("پروتکل همدوسی"),"MI_example")
+    d.fact(tr("مسیریاب‌های شبکه"), 1 if single else endpoints)
+    d.fact(tr("تأخیر هر پیوند"), str(p["link_cycles"])+" cyc")
+    d.fact(tr("اندازهٔ خط و فلیت"),"64 B / 16 B")
+    d.data["metrics"] = ["line_invalidations","noc_packets","noc_flits","noc_latency","noc_hops"]
+    return d.data
+
+
 def structures(lesson, p, actual=None, field=None):
     actual=actual or {}
+    if lesson=="coherence":
+        return {"ruby":ruby_network(p), "cpu":cpu_diagram(p,True), "ram":ram_diagram(p,actual)}
     attached=bool(actual["cache"]) if "cache" in actual else lesson!="hello" and p["cpu"]!="noncaching"
     return {"cores":core_layout(p,actual,attached),
             "cpu":cpu_diagram({**p,**actual.get("cpu",{})},attached),

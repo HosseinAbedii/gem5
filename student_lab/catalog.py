@@ -92,7 +92,15 @@ field("shared_kib", "ظرفیت کش مشترک L2", 256, options=options(32, 25
 for key, label in (("fetch_delay", "تأخیر Fetch به Decode"), ("decode_delay", "تأخیر Decode به Execute")):
     field(key, label, 1, bounds=(1, 8), unit="cycle", group="خط لولهٔ Minor")
 field("minor_width", "عرض ورودی Decode", 2, bounds=(1, 8), group="خط لولهٔ Minor")
-BINARIES = dict(hello="hello", roi="memory_roi_bench", memory_total="memory_bench",
+RUBY = "همدوسی و شبکهٔ روی تراشه"
+field("line_layout", "محل دادهٔ هسته‌ها", "shared", group=RUBY,
+      options={"shared":"یک خط مشترک","private":"یک خط جدا برای هر هسته"})
+field("noc_topology", "توپولوژی Garnet", "crossbar", group=RUBY,
+      options={"crossbar":"گذرگاه متقاطع (یک مسیریاب)","line":"شبکهٔ خطی"})
+field("link_cycles", "تأخیر هر پیوند شبکه", 1, options=options(1,2,4,8), unit="cycle", group=RUBY)
+field("coherence_rounds", "تعداد دورهای خواندن و نوشتن", 1, options=options(1,2,4), group=RUBY)
+
+BINARIES = dict(coherence="coherence.riscv", hello="hello", roi="memory_roi_bench", memory_total="memory_bench",
                 threads="parallel_bench", processes="parallel_bench", parallel_roi="parallel_roi_bench")
 LESSONS = {}
 BASE = ["pattern", "data_kib", "passes", "clock_mhz"]
@@ -199,6 +207,11 @@ for key, title in (("processes", "چندپردازشی"), ("threads", "چندر�
 LESSONS["processes"]["cpus"] = list(CPU_MODELS)
 LESSONS["processes"]["availability"] = {**CPU_KNOBS, **{k:[*TIMED_CPUS, "atomic"] for k in
     ("l1i_kib", "l1d_kib", "l2_kib", "prefetch", "banks")}}
+lesson("coherence", G_MULTI, "همدوسی کش با Ruby و Garnet",
+       "وقتی هستهٔ صفر می‌نویسد، نسخهٔ همان خط در کش هسته‌های دیگر چه وضعی پیدا می‌کند و شبکه چند بسته جابه‌جا می‌کند؟",
+       ["line_layout", "noc_topology", "link_cycles", "cores", "coherence_rounds", "clock_mhz"],
+       ["time_us", "noc_packets", "noc_flits", "line_invalidations"], "line_layout", ["shared","private"],
+       fixed={"cores":2, "cpu":"timing"}, workload="coherence")
 lesson("parallel_roi", G_MULTI, "رقابت هسته‌ها بر سر L2",
        "با شروع هم‌زمان ناحیهٔ اندازه‌گیری، کش مشترک چه اثری بر مقیاس‌پذیری دارد؟",
        ["cores", "shared_kib", "pattern"], ["time_us", "speedup", "efficiency", "l2_misses", "dram_bytes"],
@@ -269,7 +282,7 @@ def expand(doc, library=None):
 
     def validate(name, value):
         if name == "cpu" and isinstance(value, str) and value in profiles:
-            if key == "parallel_roi" or profiles[value]["family"] not in model["cpus"]:
+            if key in ("parallel_roi","coherence") or profiles[value]["family"] not in model["cpus"]:
                 raise ValueError(tr("این آزمایش با خانوادهٔ پردازندهٔ انتخابی سازگار نیست."))
         else:
             check_value(name, value)

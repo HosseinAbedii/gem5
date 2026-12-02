@@ -1,9 +1,10 @@
 "use strict";
 
 const hardwareTabs = {
-  cpu: "CPU", cores: "چیدمان هسته‌ها", l1i: "L1I", l1d: "L1D", l2: "L2", l3: "L3", ram: "RAM"
+  ruby: "Ruby / Garnet", cpu: "CPU", cores: "چیدمان هسته‌ها", l1i: "L1I", l1d: "L1D", l2: "L2", l3: "L3", ram: "RAM"
 };
 function hardwareDomain(target) {
+  if(["noc","ruby","directory"].includes(target))return "ruby";
   if(target==="dram")return "ram";
   if(["l1i","l1d","l2","l3"].includes(target))return target;
   if(["prefetch","sram","cacti"].includes(target))return "l1d";
@@ -84,7 +85,9 @@ function hardwareInspector(id) {
     root.hidden=!pic?.internals;if(root.hidden)return;
     const target=pic.field==="cores"?"cores":hardwareDomain(pic.target);
     const setting=JSON.stringify([pic.field,pic.value,pic.processor]);
-    if(lastTarget!==target || (!metrics && setting!==lastSetting))active=target;
+    for(const [key,b] of Object.entries(buttons))b.hidden=!pic.internals[key];
+    if(lastTarget!==target || (!metrics && setting!==lastSetting) || !pic.internals[active])
+      active=pic.internals[target]?target:Object.keys(pic.internals)[0];
     lastSetting=setting;lastTarget=target;models=pic.internals;readings=metrics;context=label;paint();
   }};
 }

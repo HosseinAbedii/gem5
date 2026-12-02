@@ -130,6 +130,9 @@ function circuit(scene, onPart) {
   return svg;
 }
 const partNotes = {
+  ruby:translateUI("کنترلر Ruby وضعیت خط را نگه می‌دارد. در MI_example دسترسی از هستهٔ دیگر می‌تواند مالکیت را منتقل کند."),
+  noc:translateUI("Garnet پیام‌های درخواست و پاسخ را به صورت فلیت از پیوندهای شبکه عبور می‌دهد."),
+  directory:translateUI("دایرکتوری درخواست خط را به مالک آن یا به حافظه هدایت می‌کند."),
   work:translateUI("برنامهٔ مهمان دستورها و نشانی‌های دسترسی را تولید می‌کند."),
   core:translateUI("هسته دستور را اجرا می‌کند و برای واکشی کد یا خواندن و نوشتن داده درخواست می‌فرستد."),
   l1d:translateUI("خط داده ابتدا در کش خصوصی هسته جست‌وجو می‌شود. در صورت پیدا شدن، پاسخ از همین سطح برمی‌گردد."),
@@ -244,6 +247,7 @@ function architectureResult(state, data) {
     o.value=r.case;caseSelect.append(o);
   }
   caseSelect.id="structure-result-case";caseLabel.append(caseSelect);heading.append(fieldLabel,caseLabel);
+  const timeline=el("div");if(data.workload==="coherence")panel.append(timeline);
   const figure=el("figure",null,"measured-figure"), controls=el("div",null,"frame-tabs");
   const legend=el("small",translateUI("عددهای طلایی روی قطعه‌ها از آمار همین حالت‌اند."),"reading-legend");
   controls.setAttribute("role","group");controls.setAttribute("aria-label",translateUI("نمای مرجع و حالت انتخابی"));
@@ -259,7 +263,9 @@ function architectureResult(state, data) {
     function display(i) {
       const frame=frames[i], pic=frame.scene;
       const label=pic.hardware_source==="recorded"?translateUI("پیکربندی ثبت‌شدهٔ gem5"):translateUI("تنظیمات ذخیره‌شدهٔ آزمایش");
-      inside.update(pic,data.rows.find(r=>r.case===frame.case)?.metrics,label+translateUI(" · حالت ")+format(frame.case));
+      const row=data.rows.find(r=>r.case===frame.case);
+      if(row?.coherence)timeline.replaceChildren(coherenceTimeline(row,state.id));
+      inside.update(pic,row?.metrics,label+translateUI(" · حالت ")+format(frame.case));
       buttons.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));
       diagram.replaceChildren(circuit(pic));
       caption.replaceChildren(mapLabel(pic),el("span",pic.explanation));
@@ -302,7 +308,8 @@ function architectureResult(state, data) {
   }
   fieldSelect.onchange=()=>load(fieldSelect.value,null);
   caseSelect.onchange=()=>load(fieldSelect.value,Number(caseSelect.value));
-  load(axes[0] ?? null,null);return panel;
+  const firstShared=data.workload==="coherence"?data.rows.find(r=>r.parameters.line_layout==="shared"):null;
+  load(axes[0] ?? null,firstShared?.case??null);return panel;
 }
 
 function watchArchitecture() {

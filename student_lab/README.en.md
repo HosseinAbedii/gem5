@@ -24,7 +24,7 @@ The Python entry point requires Python 3.10 or later. A build path can also be s
 
 ## Run a lesson
 
-1. Choose one of the 25 lessons in the library. Each begins with an architecture question and a runnable configuration.
+1. Choose one of the 26 lessons in the library. Each begins with an architecture question and a runnable configuration.
 2. Select a processor and edit the form. Select a field to highlight its component on the diagram, or select a component to reach its settings.
 3. Use **Processor cores** to select 1, 2 or 4 cores, or compare all three. From a single-core lesson, this opens the parallel processing workshop with the selected CPU. The same array reduction is divided between the simulated cores. Select **Core layout** to inspect private caches, the shared L2, and the recorded activity per core in a completed run.
 4. Add a comparison axis and choose its values. With multiple axes, the lab runs every combination up to 72 cases. A value on an axis overrides the corresponding fixed value.
@@ -38,7 +38,9 @@ The Python entry point requires Python 3.10 or later. A build path can also be s
 | Parallel execution | Core count, threads, processes, shared L2 capacity and banks | Time, speedup and efficiency against a matching single-core case |
 | Energy and area | L1D capacity, SRAM cell size and commit width | CACTI cache estimates, DRAMPower energy and power, estimated data-array area |
 
-The lessons run user programs in RISC-V syscall emulation. Atomic CPU timings use an approximation. NonCachingSimpleCPU bypasses the caches. The shared-L2 contention lesson uses its fixed O3 configuration. Full-system boot, Ruby protocols and other guest ISAs require their own gem5 configurations.
+The lessons run user programs in RISC-V syscall emulation. Atomic CPU timings use an approximation. NonCachingSimpleCPU bypasses the caches. The shared-L2 contention lesson uses its fixed O3 configuration. Full-system boot and other guest ISAs require separate configurations.
+
+**Ruby and Garnet cache coherence.** Open the lesson in the multicore group. The default experiment compares two TimingSimple cores accessing one shared cache line with the same cores accessing separate lines. Step through the measured reads, core 0’s write and subsequent rereads. Each cache card shows the line’s state after that access. MI_example gives a single core the valid copy, even on a read. Use one or four cores, change the round count, or compare the single-router and line networks and their link latency. Packets, flits and simulated time cover the whole guest, including synchronization. Invalidations count only the watched lines. Trace downloads and the illustrated PDF preserve the evidence from each case. The connected RISC-V build must include MI_example, Garnet and ProtocolTrace (such as a compatible gem5.opt). [Runnable layout and topology comparison](examples/ruby-garnet.json)
 
 ## Explore a shared L3 cache
 
