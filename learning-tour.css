@@ -57,29 +57,32 @@
 #tour-title { margin: 0; font-size: 1.22rem; }
 #tour-title:focus { outline: none; }
 #tour-panel p { margin: 5px 0 9px; font-size: .88rem; line-height: 1.63; }
-#tour-video {
+#tour-shortcuts {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  margin-block-start: 10px;
+  padding-block-start: 9px;
+  border-block-start: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .73rem;
+}
+
+#tour-shortcuts > span {
+  display: inline-flex;
   align-items: center;
-  width: fit-content;
-  max-width: 100%;
-  min-height: 44px;
-  color: var(--accent-deep);
-  font-size: .83rem;
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: .17em;
+  gap: 4px;
 }
-#tour-video::after { content: "↗"; }
-.tour-task-box {
-  padding: 8px 10px 0;
-  margin-block: 4px 11px;
-  border-inline-start: 3px solid var(--accent);
-  border-radius: 6px;
-  background: var(--accent-wash);
-  display: flow-root;
+
+#tour-shortcuts kbd {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 4px;
+  color: var(--ink);
+  font-size: .7rem;
 }
-#tour-task-label { font-size: .8rem; color: var(--accent-deep); }
+
 .tour-actions .soft, .tour-actions .primary { justify-content: center; min-height: 44px; }
 #tour-open { flex: 1 1 auto; }
 #learning-tour:not([hidden]) { white-space: normal; gap: 4px; }
