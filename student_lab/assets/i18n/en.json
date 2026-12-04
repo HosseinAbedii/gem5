@@ -700,6 +700,8 @@
   "معرفی مسیر gem5": "Set gem5 path",
   "مقایسه": "Compare",
   "مقایسهٔ اندازه‌گیری‌ها": "Compare measurements",
+  "رفتن به بخش‌های نتیجه": "Jump to a result section",
+  "مقایسهٔ حالت‌ها": "Compare cases",
   "مقایسهٔ حالت ": "Comparing case ",
   "مقایسهٔ زمان شبیه‌سازی": "Simulated time by case",
   "مقایسهٔ شاخص‌ها": "Comparing measurements",
