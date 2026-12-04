@@ -105,7 +105,7 @@ def build_frontend(source, output, english):
     html = replace(html, '<span id="run-label">اجرای آزمایش</span></button>',
                    '<span id="run-label">اجرای آزمایش</span></button>'
                    '<button id="demo-sample" type="button" class="soft">مشاهدهٔ نتایج نمونه</button>')
-    html = html.replace('./style.css"', './style.css?v=sandbox-1"').replace('./demo.js"', './demo.js?v=sandbox-1"').replace('./app.js"', './app.js?v=sandbox-1"').replace('./translations.js"', './translations.js?v=sandbox-1"')
+    html = html.replace('./style.css"', './style.css?v=sandbox-1"').replace('./demo.js"', './demo.js?v=sandbox-1"').replace('./app.js"', './app.js?v=learning-tour-1"').replace('./translations.js"', './translations.js?v=sandbox-1"')
     html = replace(html, "</div></header>", f"""</div></header>
 <section id="install" class="demo-strip" aria-label="دمو با داده‌های فرضی">
   <div class="demo-strip-inner">

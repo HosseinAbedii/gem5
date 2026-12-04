@@ -1,0 +1,90 @@
+#tour-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  color: var(--ink);
+}
+
+#tour-dialog::backdrop { background: transparent; }
+
+#tour-spotlight {
+  position: fixed;
+  box-shadow: 0 0 0 180vmax rgb(14 35 42 / 61%);
+  border: 3px solid #ffe4a8;
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+#tour-panel {
+  position: fixed;
+  width: min(390px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 13px 15px;
+  box-shadow: 0 15px 40px rgb(14 35 42 / 32%);
+}
+
+.tour-top, .tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+#tour-count { color: var(--accent-deep); font-size: .79rem; font-weight: 700; }
+#tour-close {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 1.3rem;
+}
+#tour-title { margin: 0; font-size: 1.22rem; }
+#tour-title:focus { outline: none; }
+#tour-panel p { margin: 5px 0 9px; font-size: .88rem; line-height: 1.63; }
+#tour-video {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  color: var(--accent-deep);
+  font-size: .83rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .17em;
+}
+#tour-video::after { content: "↗"; }
+.tour-task-box {
+  padding: 8px 10px 0;
+  margin-block: 4px 11px;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent-wash);
+  display: flow-root;
+}
+#tour-task-label { font-size: .8rem; color: var(--accent-deep); }
+.tour-actions .soft, .tour-actions .primary { justify-content: center; min-height: 44px; }
+#tour-open { flex: 1 1 auto; }
+#learning-tour:not([hidden]) { white-space: normal; gap: 4px; }
+
+@media (max-width: 900px) {
+  .workspace-nav { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #learning-tour:not([hidden]) { line-height: 1.25; }
+}

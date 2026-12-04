@@ -5,7 +5,7 @@
   <meta name="color-scheme" content="light"><title>دموی آزمایشگاه gem5</title>
 <meta name="description" content="دموی تعاملی آزمایشگاه معماری کامپیوتر با داده‌های فرضی و پیوند ویزارد نصب محلی.">
   <link rel="preload" href="./Shabnam-400.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=sandbox-1"><link rel="stylesheet" href="./processors.css"><link rel="stylesheet" href="./study.css"><script defer src="./translations.js?v=sandbox-1"></script><script defer src="./locale.js"></script><script defer src="./comparison.js"></script><script defer src="./processors.js"></script><script defer src="./architecture.js"></script><script defer src="./topology.js"></script><script defer src="./coherence.js"></script><script defer src="./internals.js"></script><script defer src="./plots.js"></script><script defer src="./chart-studio.js"></script><script defer src="./run-progress.js"></script><link rel="stylesheet" href="./demo.css"><script defer src="./demo.js?v=sandbox-1"></script><script defer src="./app.js?v=sandbox-1"></script>
+  <link rel="stylesheet" href="./style.css?v=sandbox-1"><link rel="stylesheet" href="./processors.css"><link rel="stylesheet" href="./study.css"><script defer src="./translations.js?v=sandbox-1"></script><script defer src="./locale.js"></script><script defer src="./comparison.js"></script><script defer src="./processors.js"></script><script defer src="./architecture.js"></script><script defer src="./topology.js"></script><script defer src="./coherence.js"></script><script defer src="./internals.js"></script><script defer src="./plots.js"></script><script defer src="./chart-studio.js"></script><script defer src="./run-progress.js"></script><link rel="stylesheet" href="./learning-tour.css"><script defer src="./learning-tour.js"></script><link rel="stylesheet" href="./demo.css"><script defer src="./demo.js?v=sandbox-1"></script><script defer src="./app.js?v=learning-tour-1"></script>
 </head>
 <body>
 <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="i-chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
@@ -42,6 +42,7 @@
   <nav class="workspace-nav" aria-label="بخش‌های آزمایشگاه">
     <button id="work-view" type="button" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-sliders"></use></svg> میز آزمایش</button>
     <button id="reports-view" type="button"><svg class="ico" aria-hidden="true"><use href="#i-chart"></use></svg> نتایج نمونه</button>
+    <button id="learning-tour" type="button" aria-haspopup="dialog" hidden>تور یادگیری</button>
   </nav>
   <button id="language-switch" type="button" class="language-switch" lang="en" aria-label="Switch to English">en</button>
   <button id="engine" class="engine" hidden type="button" aria-haspopup="dialog"><svg class="ico" aria-hidden="true"><use href="#i-plug"></use></svg><span id="engine-label">بررسی اتصال…</span><span id="engine-compact" aria-hidden="true">…</span><svg class="ico" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
@@ -111,6 +112,21 @@
     </section>
   </main>
 </div>
+<dialog id="tour-dialog" aria-labelledby="tour-title" aria-describedby="tour-description">
+  <div id="tour-spotlight" aria-hidden="true" hidden></div>
+  <div id="tour-panel">
+    <div class="tour-top"><span id="tour-count"></span><button id="tour-close" type="button">×</button></div>
+    <h2 id="tour-title" tabindex="-1"></h2>
+    <p id="tour-description"></p>
+    <a id="tour-video" target="_blank" rel="noopener noreferrer"></a>
+    <div class="tour-task-box"><strong id="tour-task-label"></strong><p id="tour-task"></p></div>
+    <div class="tour-actions">
+      <button id="tour-previous" type="button" class="soft"></button>
+      <button id="tour-open" type="button" class="soft"></button>
+      <button id="tour-next" type="button" class="primary"></button>
+    </div>
+  </div>
+</dialog>
 <dialog id="processor-dialog" class="processor-dialog" aria-labelledby="processor-title">
   <div class="dialog-head"><h2 id="processor-title"><svg class="ico" aria-hidden="true"><use href="#i-chip"></use></svg> ساخت پردازنده</h2>
     <button class="icon" type="button" id="processor-close" aria-label="بستن پنجرهٔ پردازنده"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
