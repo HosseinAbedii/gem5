@@ -24,7 +24,7 @@ from measure import METRICS
 from processors import SUGGESTED, SUGGESTIONS, available, library, normalize, save, verify
 from runner import DEFAULT_OUTPUT, ROOT, RUN_ID, discover, dump, history, load, new_run, recorded_counters, run_experiment, status
 
-WEB_FILES = {**{"/"+name:name for name in ("coherence.js", "internals.js", "topology.js", "plots.js", "chart-studio.js", "run-progress.js", "study.css")},
+WEB_FILES = {**{"/"+name:name for name in ("coherence.js", "internals.js", "topology.js", "plots.js", "chart-studio.js", "run-progress.js", "study.css", "learning-tour.js", "learning-tour.css")},
              "/": "index.html", "/app.js": "app.js", "/style.css": "style.css", "/architecture.js": "architecture.js", "/processors.js": "processors.js", "/processors.css": "processors.css", "/comparison.js": "comparison.js", "/locale.js": "locale.js",
              "/Shabnam-400.woff2": "Shabnam-400.woff2", "/Shabnam-700.woff2": "Shabnam-700.woff2"}
 FILE_PATTERN = re.compile(r"(?:experiment\.json|result\.json|report\.pdf|measurements\.csv|chart-[a-z_0-9]+\.svg|"
