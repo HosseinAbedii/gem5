@@ -645,6 +645,6 @@ async function init() {
     catch(e){$("result-message").textContent=e.message;}finally{b.disabled=false;}
   };
   await listRuns();await followAddress(false);window.addEventListener("hashchange",()=>followAddress());setInterval(tick,1100);
+  initLearningTour();
 }
 init().catch(e=>{const box=$("load-status");box.hidden=false;box.setAttribute("role","alert");box.textContent=e.message;});
-
