@@ -41,7 +41,7 @@
   <nav class="workspace-nav" aria-label="بخش‌های آزمایشگاه">
     <button id="work-view" type="button" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-sliders"></use></svg> میز آزمایش</button>
     <button id="reports-view" type="button"><svg class="ico" aria-hidden="true"><use href="#i-chart"></use></svg> نتایج اجراها</button>
-    <button id="learning-tour" type="button" aria-haspopup="dialog" hidden>تور یادگیری</button>
+    <button id="learning-tour" type="button" aria-haspopup="dialog" hidden>راهنمای سایت</button>
   </nav>
   <button id="language-switch" type="button" class="language-switch" lang="en" aria-label="Switch to English">en</button>
   <button id="engine" class="engine" type="button" aria-haspopup="dialog"><svg class="ico" aria-hidden="true"><use href="#i-plug"></use></svg><span id="engine-label">بررسی اتصال…</span><span id="engine-compact" aria-hidden="true">…</span><svg class="ico" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
@@ -107,13 +107,12 @@
     <div class="tour-top"><span id="tour-count"></span><button id="tour-close" type="button">×</button></div>
     <h2 id="tour-title" tabindex="-1"></h2>
     <p id="tour-description"></p>
-    <a id="tour-video" target="_blank" rel="noopener noreferrer"></a>
-    <div class="tour-task-box"><strong id="tour-task-label"></strong><p id="tour-task"></p></div>
     <div class="tour-actions">
       <button id="tour-previous" type="button" class="soft"></button>
       <button id="tour-open" type="button" class="soft"></button>
       <button id="tour-next" type="button" class="primary"></button>
     </div>
+    <div id="tour-shortcuts" role="group"></div>
   </div>
 </dialog>
 <dialog id="processor-dialog" class="processor-dialog" aria-labelledby="processor-title">

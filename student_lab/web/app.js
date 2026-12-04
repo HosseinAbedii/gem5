@@ -63,7 +63,7 @@ function selectField(spec, value) {
 const current = () => info.lessons[doc.lesson];
 const cast = (key, v) => typeof info.fields[key].default === "number" ? Number(digits(v)) : v;
 function remember() {
-  if (!doc) return;
+  if (!doc || siteTourPreview) return;
   drafts[doc.lesson] = {doc:copy(doc), mode, raw:mode === "json" ? $("json-box").value : ""};
   try {
     localStorage.setItem("gem5-classroom-draft-v1", JSON.stringify(doc));
