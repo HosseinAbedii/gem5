@@ -99,6 +99,12 @@ function drawer() {
   $("nav-backdrop").hidden = false; $("toggle-nav").setAttribute("aria-expanded","true");
   $("main").inert = true; document.querySelector(".top").inert = true; $("close-nav").focus();
 }
+function resetLibrarySearch() {
+  libraryQuery[view] = "";
+  $("nav-search").value = "";
+  library();
+  $("nav-search").focus();
+}
 function library() {
   if (!info || !doc) return;
   const q = searchable(libraryQuery[view]);
@@ -106,7 +112,10 @@ function library() {
     const host = $("history"); host.replaceChildren();
     const matches = runs.filter(r => searchable([info.lessons[r.lesson]?.title,r.lesson,titles[r.status],stamp(r.created)].join(" ")).includes(q));
     $("nav-count").textContent = format(matches.length) + translateUI(" نتیجهٔ نمونه");
-    if (!matches.length) host.append(el("p",q ? translateUI("اجرایی با این جست‌وجو پیدا نشد.") : translateUI("هنوز اجرایی ثبت نشده است."),"empty"));
+    if (!matches.length) {
+      host.append(el("p",q ? translateUI("اجرایی با این جست‌وجو پیدا نشد.") : translateUI("هنوز اجرایی ثبت نشده است."),"empty"));
+      if(q)host.append(button(translateUI("پاک کردن جست‌وجو"),resetLibrarySearch,"text-btn"));
+    }
     for (const r of matches) {
       const b = button(info.lessons[r.lesson]?.title || r.lesson, () => openRun(r.id,true), "history-item" + (r.id === viewing ? " current":""));
       const meta = el("span",null,"history-meta"); meta.append(el("span",translateUI("نتایج نمونه"),"status-tag complete"));
@@ -123,7 +132,7 @@ function library() {
     sections.get(m.group).push([id,m]); hits++;
   }
   $("nav-count").textContent = format(hits) + (query ? translateUI(" مدل پیدا شد") : translateUI(" مدل آموزشی"));
-  if (!hits) host.append(el("p",translateUI("مدلی با این واژه پیدا نشد."),"empty"),button(translateUI("پاک کردن جست‌وجو"),()=>{libraryQuery.work="";$("nav-search").value="";library();$("nav-search").focus();},"text-btn"));
+  if (!hits) host.append(el("p",translateUI("مدلی با این واژه پیدا نشد."),"empty"),button(translateUI("پاک کردن جست‌وجو"),resetLibrarySearch,"text-btn"));
   for (const [group, items] of sections) {
     const details = el("details"); details.dataset.group = group;
     details.open = Boolean(q) || (expandedGroups.get(group) ?? (group === current().group));
@@ -449,8 +458,22 @@ function paintResults(state, data, experiment) {
     if (data.rows.length > 1) stat.append(el("small",lo === hi ? translateUI("در حالت‌های اندازه‌گیری‌شده") : translateUI("کمینه تا بیشینه")));
     kpis.append(stat);
   }
-  content.append(kpis);
-  const architecture=architectureResult(state,data);
+  const architecture = architectureResult(state,data);
+  const comparison = compareRuns(state,data);
+  const jumps = el("nav",null,"result-jumps");
+  jumps.setAttribute("aria-label",translateUI("رفتن به بخش‌های نتیجه"));
+  for (const [section,label,glyph] of [
+    [architecture,"نقشهٔ معماری","nodes"],
+    [comparison,"مقایسهٔ حالت‌ها","compare"]
+  ]) {
+    const heading = section.querySelector("h2");
+    heading.tabIndex = -1;
+    jumps.append(button(translateUI(label),()=>{
+      heading.scrollIntoView({block:"start"});
+      heading.focus({preventScroll:true});
+    },"soft",glyph));
+  }
+  content.append(jumps,kpis);
   const tabs = el("div",null,"result-tabs"); tabs.setAttribute("role","tablist"); tabs.setAttribute("aria-label",translateUI("نمایش نتایج"));
   const chartTab = button(translateUI("نمودار"),()=>switchTab("chart")), tableTab = button(translateUI("جدول داده‌ها"),()=>switchTab("table"));
   const chartPane = el("div"), tablePane = el("div");
@@ -471,7 +494,7 @@ function paintResults(state, data, experiment) {
     if(axis && [...field.options].some(option=>option.value===axis))field.value=axis;
     picker.value=id;picker.dispatchEvent(new Event("change"));
   }));
-  content.append(architecture,compareRuns(state,data));
+  content.append(architecture,comparison);
   if(data.rows.some(row=>row.parameters.processor_id))content.append(resultProfiles(data));
   tablePane.append(measurementTable(data,displayed,false,file,state.lesson));
 
@@ -499,7 +522,11 @@ async function openRun(id, writeRoute = false, focus = true) {
   if (!wasSame) { seen = null; dataTab = "chart"; }
   viewing = id; setView("runs");
   if (writeRoute) route(id ? "#run="+id : "#runs");
-  if (!id) { emptyResults(); return; }
+  if (!id) {
+    emptyResults();
+    if (focus) { $("results-title").focus({preventScroll:true}); window.scrollTo(0,0); }
+    return;
+  }
   if (!wasSame) {
     $("results-title").textContent=translateUI("در حال خواندن نتیجه…"); $("reuse").hidden=true;
     $("result-lesson").textContent=translateUI("نتایج نمونه"); $("result-body").replaceChildren(); $("result-message").textContent="";
@@ -523,7 +550,12 @@ async function tick() {
 function tabKeys(list) {
   list.addEventListener("keydown",event=>{
     const tabs=[...list.querySelectorAll('[role="tab"]')], i=tabs.indexOf(event.target); if(i<0)return;
-    const dest={Home:0,End:tabs.length-1,ArrowLeft:(i+1)%tabs.length,ArrowRight:(i+tabs.length-1)%tabs.length};
+    const direction = getComputedStyle(list).direction === "rtl" ? -1 : 1;
+    const dest = {
+      Home:0, End:tabs.length-1,
+      ArrowLeft:(i + tabs.length - direction) % tabs.length,
+      ArrowRight:(i + tabs.length + direction) % tabs.length
+    };
     if(!Object.hasOwn(dest,event.key))return;
     event.preventDefault(); const next=tabs[dest[event.key]]; next.focus();next.click();
   });
@@ -631,4 +663,9 @@ async function init() {
   await listRuns();bump(false);await followAddress(false);window.addEventListener("hashchange",()=>followAddress());setInterval(tick,1100);
   initLearningTour();
 }
+document.querySelector(".skip").addEventListener("click",event=>{
+  event.preventDefault();
+  $("main").scrollIntoView({block:"start"});
+  $("main").focus({preventScroll:true});
+});
 init().catch(e=>{const box=$("load-status");box.hidden=false;box.setAttribute("role","alert");box.textContent=e.message;});
