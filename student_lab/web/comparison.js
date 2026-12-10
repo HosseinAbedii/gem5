@@ -38,7 +38,22 @@ function compareRuns(state, result) {
     select.replaceChildren(...data.rows.map(r=>new Option(describe(r,data),r.case)));
   }
   options(reference,result);options(target,result);target.selectedIndex=Math.min(1,result.rows.length-1);
+  const preferenceKey="gem5-compare:"+location.pathname+":"+state.id;
+  let saved;
+  try { saved=JSON.parse(sessionStorage.getItem(preferenceKey)); } catch {}
+  let showAll=saved?.showAll===true;
   let baseData=result, baseSource=state.id, generation=0;
+  function restoreCase(select,value) {
+    if([...select.options].some(option=>option.value===value)) select.value=value;
+  }
+  function rememberPair() {
+    if(siteTourPreview) return;
+    try {
+      sessionStorage.setItem(preferenceKey,JSON.stringify({
+        source:baseSource, reference:reference.value, target:target.value, showAll
+      }));
+    } catch {}
+  }
   function paint() {
     output.replaceChildren();
     const a=baseData.rows[reference.selectedIndex], b=result.rows[target.selectedIndex];if(!a || !b)return;
@@ -134,7 +149,7 @@ function compareRuns(state, result) {
     wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label",translateUI("جدول مقایسهٔ شاخص‌ها"));
     for(const s of [translateUI("شاخص"),translateUI("حالت پایه"),translateUI("حالت دوم"),translateUI("اختلاف"),translateUI("درصد تغییر")]){const th=el("th",s);th.scope="col";tr.append(th);}
     head.append(tr);table.append(head,body);wrap.append(table);
-    const all=el("input");all.type="checkbox";const toggle=el("label",null,"compare-all");toggle.append(all,document.createTextNode(translateUI("همهٔ شمارنده‌های ثبت‌شده")));output.append(toggle,wrap);
+    const all=el("input");all.type="checkbox";all.checked=showAll;const toggle=el("label",null,"compare-all");toggle.append(all,document.createTextNode(translateUI("همهٔ شمارنده‌های ثبت‌شده")));output.append(toggle,wrap);
     function tableRows(){
       body.replaceChildren();
       for(const k of all.checked?metrics:metrics.filter(k=>lesson.metrics.includes(k)||result.metric_definitions?.[k]||baseData.metric_definitions?.[k])){
@@ -147,7 +162,11 @@ function compareRuns(state, result) {
         }body.append(row);
       }
     }
-    all.onchange=tableRows;tableRows();
+    all.onchange=()=>{
+      showAll=all.checked;
+      tableRows();rememberPair();
+    };
+    tableRows();
     const trace=el("div",null,"comparison-print-heading");
     trace.append(el("h2",lesson.title),
       el("p",translateUI("حالت پایه")+" · "+baseData.id+" · "+describe(a,baseData)),
@@ -167,31 +186,41 @@ function compareRuns(state, result) {
     output.append(print);
     output.append(el("p",translateUI("خط تیره یعنی مقدار موجود نیست یا مرجع درصد تغییر صفر است. تغییر مطلق نرخ‌ها بر حسب واحد درصد (pp) است."),"hint"));
   }
-  source.onchange=async()=>{
+  async function loadSource(preferredCase) {
     const serial=++generation, requested=source.value;
     reference.disabled=true;
+    output.inert=true;output.setAttribute("aria-busy","true");
     status.classList.add("is-visible");status.textContent=translateUI("در حال خواندن اجرای مرجع…");
     try{
       const data=requested===state.id?result:(await request("/api/runs/"+requested)).result;
       if(serial!==generation)return;
       if(!data?.rows?.length) throw Error();
       options(reference,data);baseData=data;baseSource=requested;
-      status.classList.remove("is-visible");paint();
+      restoreCase(reference,preferredCase);
+      status.classList.remove("is-visible");paint();rememberPair();
     }catch{
       if(serial!==generation)return;
       source.value=baseSource;
       paint();
       status.textContent=translateUI("اجرای قبلی خوانده نشد. برای تلاش دوباره، یک اجرا انتخاب کنید.");
     }finally{
-      if(serial===generation)reference.disabled=false;
+      if(serial===generation){
+        reference.disabled=false;output.inert=false;output.removeAttribute("aria-busy");
+      }
     }
-  };
+  }
+  source.onchange=()=>loadSource();
   function updateSelection(){
     if(reference.disabled)return;
-    status.classList.remove("is-visible");paint();
+    status.classList.remove("is-visible");paint();rememberPair();
   }
   reference.onchange=target.onchange=updateSelection;
-  paint();
+  restoreCase(target,saved?.target);
+  restoreCase(source,saved?.source);
+  if(source.value===state.id){
+    if(source.value===saved?.source) restoreCase(reference,saved.reference);
+    paint();
+  } else loadSource(saved.reference);
   return {panel,selectTarget(id){
     if(!result.rows.some(row=>row.case===id))return;
     target.value=String(id);updateSelection();

@@ -1003,5 +1003,8 @@
   "مدل پردازنده عوض شده است. در فهرست زیر می‌بینید کدام تنظیم‌ها تغییر کرده‌اند یا فقط در یکی از دو مدل وجود دارند.": "The CPU model changed. The list below shows which settings changed or apply to only one CPU.",
   "نتیجهٔ اجرا خوانده نشد": "Couldn’t load this run",
   "پاسخ آزمایشگاه خوانده نشد. دوباره تلاش کنید.": "The lab returned an unreadable response. Please try again.",
-  "فایل نتیجهٔ این اجرا ناقص یا ناخواناست.": "The result file for this run is incomplete or unreadable."
+  "فایل نتیجهٔ این اجرا ناقص یا ناخواناست.": "The result file for this run is incomplete or unreadable.",
+  "رفتن به تنظیمات آزمایش": "Go to experiment settings",
+  "رفتن به ورودی نیازمند اصلاح": "Go to the input that needs attention",
+  "با کلیدهای جهت بین نقطه‌ها حرکت کنید. با Enter یا Space یک حالت را انتخاب کنید.": "Use the arrow keys to move between data points. Press Enter or Space to select a case."
 }

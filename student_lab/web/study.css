@@ -41,6 +41,8 @@
 .plot-caption,.plot-detail{margin:7px 0 0}
 .plot-detail{font-size:.92rem;color:var(--accent-deep);font-weight:700}
 .plot-detail:empty{display:none}
+.plot-key-hint{margin:4px 0;color:var(--muted);font-size:.85rem}
+.chart-studio:not(:has([data-case]:focus-visible)) .plot-key-hint{display:none}
 .plot-case-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-block-start:5px}
 .plot-case-actions .text-btn{min-height:44px}
 .plot-tools{margin-block:12px 0}
@@ -69,6 +71,14 @@
 .run-log time{font-variant-numeric:tabular-nums;white-space:nowrap;unicode-bidi:isolate}
 @media(max-width:1050px){.hardware-content{grid-template-columns:1fr}.hardware-graphic svg{max-width:680px;margin-inline:auto}}
 @media(max-width:600px){.hardware-graphic svg{min-width:370px}.hardware-description{padding:11px 12px}.hardware-tab,.plot-mode{padding-inline:10px}.run-steps li{flex-direction:column;align-items:flex-start}.hardware-scope{width:100%}.run-steps{margin-block:14px}.compact-stage{max-height:250px}}
+
+/* Match the working drawings and measurements to the bench surfaces. */
+.chart-studio,.hardware-inspector,.run-timeline{border-radius:4px}
+.chart-studio{border-block-start:3px solid var(--dark)}
+.hardware-tab,.plot-mode,.plot-stage,.hardware-content{border-radius:3px}
+.hardware-tab[aria-pressed=true],.plot-mode[aria-pressed=true]{border-color:var(--accent)}
+.hardware-figure{background:#243335}
+
 @media print{
  .print-study-chart :is(.top,.skip,.library,.mobile-pick,.nav-backdrop,.result-head,#result-message){display:none!important}
  .print-study-chart :is(.layout,main,#results,#result-body,.result-content,#chart-view-panel){display:block;width:100%;margin:0;padding:0;border:0;box-shadow:none}

@@ -17,9 +17,9 @@
 
 #tour-spotlight {
   position: fixed;
-  box-shadow: 0 0 0 180vmax rgb(14 35 42 / 61%);
-  border: 3px solid #ffe4a8;
-  border-radius: 12px;
+  box-shadow: 0 0 0 180vmax rgb(27 31 28 / 61%);
+  border: 3px solid #ffd6aa;
+  border-radius: 4px;
   pointer-events: none;
 }
 
@@ -30,9 +30,10 @@
   overflow: auto;
   overscroll-behavior: contain;
   box-sizing: border-box;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 15px;
+  border-block-start: 4px solid var(--accent);
+  border-radius: 4px;
   padding: 13px 15px;
   box-shadow: 0 15px 40px rgb(14 35 42 / 32%);
 }
@@ -49,7 +50,7 @@
 #tour-close {
   width: 44px;
   height: 44px;
-  border-radius: 8px;
+  border-radius: 3px;
   border: 1px solid var(--line);
   color: var(--ink);
   font-size: 1.3rem;
