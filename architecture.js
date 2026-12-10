@@ -28,8 +28,10 @@ function processorControls() {
   processorKey=signature;
   const oldFocus=host.contains(document.activeElement) ? document.activeElement.id : null;
   host.replaceChildren();
+  const models=el("div",null,"processor-models");
+  host.append(models);
   const header=el("div",null,"processor-head");
-  const label=el("strong",translateUI("مدل پردازنده")); header.append(icon("chip"),label); host.append(header);
+  const label=el("strong",translateUI("مدل پردازنده")); header.append(icon("chip"),label); models.append(header);
   if (cpus.length>1 && mode==="form") {
     const toggle=el("div",null,"processor-modes");toggle.setAttribute("role","group");toggle.setAttribute("aria-label",translateUI("روش انتخاب پردازنده"));
     [[false,translateUI("یک مدل")],[true,translateUI("مقایسه")]].forEach(([multi,text])=>{
@@ -50,23 +52,23 @@ function processorControls() {
         c.onchange=()=>{doc.sweep.cpu=c.checked ? [...selected,id] : selected.filter(k=>k!==id);changeProcessor(c.checked ? id : previewedCpu);};
         choices.append(item);
       }
-      host.append(choices);
+      models.append(choices);
     } else {
       const select=selectField({options:Object.fromEntries(cpus.map(id=>[id,cpuName(id,source)]))},selected[0]);
       select.id="base-cpu";select.setAttribute("aria-label",translateUI("مدل پردازنده"));select.dir="ltr";
-      select.onchange=()=>{doc.parameters.cpu=select.value;changeProcessor();};host.append(select);
+      select.onchange=()=>{doc.parameters.cpu=select.value;changeProcessor();};models.append(select);
     }
   } else {
     const fixed=el("div",null,"cpu-fixed");
     selected.forEach((id,index)=>{if(index)fixed.append(" / ");fixed.append(el("bdi",cpuName(id,source)));});
-    host.append(fixed);
+    models.append(fixed);
   }
   const help = cpus.length===1 ? translateUI("این آزمایش به ساختار داخلی همین پردازنده وابسته است.") :
     !compared && selected.length ? (profileFor(selected[0],source)?.simobject ?? info.processors[selected[0]]?.[1]) : translateUI("هر مدل انتخاب‌شده، همین برنامه را جداگانه اجرا می‌کند.");
-  host.append(el("small",help,"cpu-help"));
-  if (cpus.length===1 && mode==="form") host.append(button(translateUI("انتخاب مدل در کارگاه پردازنده‌ها"),()=>openLesson("cpu",true),"cpu-workshop"));
+  models.append(el("small",help,"cpu-help"));
+  if (cpus.length===1 && mode==="form") models.append(button(translateUI("انتخاب مدل در کارگاه پردازنده‌ها"),()=>openLesson("cpu",true),"cpu-workshop"));
   if(mode==="form") {
-    const add=button(translateUI("ساخت یا افزودن پردازنده"),openProcessor,"profile-open","plus");add.id="add-processor";host.append(add);
+    const add=button(translateUI("ساخت یا افزودن پردازنده"),openProcessor,"profile-open","plus");add.id="add-processor";models.append(add);
   }
   host.append(coreCountControls(source));
   if (oldFocus) $(oldFocus)?.focus({preventScroll:true});
@@ -423,7 +425,7 @@ function architectureResult(state, data) {
     }}
     finally{if(serial===generation)panel.setAttribute("aria-busy","false");}
   }
-  fieldSelect.onchange=()=>load(fieldSelect.value,null);
+  fieldSelect.onchange=()=>load(fieldSelect.value,Number(caseSelect.value));
   caseSelect.onchange=()=>load(fieldSelect.value,Number(caseSelect.value));
   const firstShared=data.workload==="coherence"?data.rows.find(r=>r.parameters.line_layout==="shared"):null;
   load(null,firstShared?.case??null);return panel;

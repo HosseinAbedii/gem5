@@ -17,7 +17,10 @@ function chartStudio(data, keys, onInspect, onCompare) {
   const compare=button(translateUI("مقایسهٔ این حالت"),()=>onCompare(selected),"text-btn","compare");
   const actions=el("div",null,"plot-case-actions");actions.hidden=true;
   compare.hidden=data.rows.length<2;
-  actions.append(inspect,compare);figure.append(stage,caption,detail,actions);
+  const keyHint=el("p",translateUI("با کلیدهای جهت بین نقطه‌ها حرکت کنید. با Enter یا Space یک حالت را انتخاب کنید."),"plot-key-hint");
+  keyHint.id="plot-key-hint";
+  stage.setAttribute("aria-describedby",keyHint.id);
+  actions.append(inspect,compare);figure.append(stage,caption,keyHint,detail,actions);
   const tools=el("div",null,"plot-tools");
   const saved=button(translateUI("ذخیرهٔ نمودار SVG"),download,"soft","download");saved.id="save-study-chart";
   const print=button(translateUI("چاپ یا PDF نمودار"),()=>{
@@ -98,7 +101,9 @@ function chartStudio(data, keys, onInspect, onCompare) {
     if(alternate){
       const summary=el("details",null,"companion-plot");summary.open=data.rows.length<=12;
       summary.append(el("summary",translateUI("نمودار مکمل")+" · "+translateUI(plotViews[alternate.view])));
-      alternateStage=el("div",null,"plot-stage compact-stage");alternateStage.tabIndex=0;
+      alternateStage=el("div",null,"plot-stage compact-stage");alternateStage.setAttribute("role","region");
+      alternateStage.setAttribute("aria-label",translateUI("نمودار مکمل"));
+      alternateStage.setAttribute("aria-describedby",keyHint.id);
       summary.append(alternateStage);companion.append(summary);
     }
     renderPlots();
@@ -110,6 +115,7 @@ function chartStudio(data, keys, onInspect, onCompare) {
       const restore=target.contains(focused)?focused.dataset.case:null;
       const svg=makePlot(data,options,(row,note)=>selectCase(row,note,axis),plotWidth);
       target.replaceChildren(svg);
+      target.tabIndex=svg.querySelector("[data-case]") ? -1 : 0;
       if(restore)Array.from(svg.querySelectorAll("[data-case]")).find(node=>node.dataset.case===restore)?.focus({preventScroll:true});
       return svg;
     };

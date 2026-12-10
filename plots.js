@@ -1,6 +1,6 @@
 "use strict";
 
-const plotColors=["#087c71","#325cb0","#a65015","#8553a0","#27728b","#86583d"];
+const plotColors=["#a44120","#315d80","#167164","#715482","#8a661d","#5f675c"];
 const plotInk="#203d46", plotMute="#49646d", plotGrid="#d7e4e6";
 const plotNum=new Intl.NumberFormat(numberLocale,{maximumSignificantDigits:5});
 const plotViews={
@@ -174,12 +174,37 @@ function makePlot(data,cfg,inspect,stageWidth=690){
     svg.setAttribute("viewBox","0 0 "+width+" "+height);
     return svg;
   }
-  function linkMark(items,description,shape){
-    const g=svgPiece("g",{tabindex:"0",role:"button","aria-label":description,"data-case":items.map(row=>row.case).join(",")});
+  const marks=[];
+  let tabStop;
+  function setTabStop(mark){
+    tabStop?.setAttribute("tabindex","-1");
+    tabStop=mark;mark.setAttribute("tabindex","0");
+  }
+  svg.addEventListener("keydown",event=>{
+    if(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const i=marks.indexOf(event.target);
+    if(i<0) return;
+    const stride=matrix?xs.length:1;
+    const positions={Home:0,End:marks.length-1,ArrowRight:i+1,ArrowLeft:i-1,ArrowDown:i+stride,ArrowUp:i-stride};
+    if(!Object.hasOwn(positions,event.key)) return;
+    event.preventDefault();
+    marks[Math.max(0,Math.min(marks.length-1,positions[event.key]))].focus();
+  });
+  function linkMark(items,description,shape,detail){
+    const g=svgPiece("g",{tabindex:"-1",role:"button","aria-label":description,"data-case":items.map(row=>row.case).join(",")});
+    marks.push(g);
+    if(!tabStop) setTabStop(g);
+    g.addEventListener("focus",()=>setTabStop(g));
     g.append(svgPiece("title",{},description));shape(g);svg.append(g);
     let next=0;
-    function choose(){inspect(items[next%items.length],description);next++;}
-    g.addEventListener("click",choose);g.addEventListener("keydown",ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();choose();}});
+    function choose(){
+      const row=items[next++%items.length];
+      setTabStop(g);inspect(row,detail ? detail(row) : description);
+    }
+    g.addEventListener("click",choose);
+    g.addEventListener("keydown",ev=>{
+      if(ev.key==="Enter" || ev.key===" "){ev.preventDefault();if(!ev.repeat) choose();}
+    });
   }
   if(!values.length&&!parts&&!matrix){
     const message=translateUI("برای این شاخص مقداری ثبت نشده است."), lines=plotLines(message,width-2*pad);
@@ -239,7 +264,7 @@ function makePlot(data,cfg,inspect,stageWidth=690){
           if(!Number.isFinite(row?.metrics[metric]))continue;
           const x=xPos(row), y=py(row.metrics[metric]);
           linkMark([row],caseLabel(row,data)+" · "+yLabel+" "+format(row.metrics[metric]),g=>{
-            g.append(svgPiece("circle",{cx:x,cy:y,r:10,fill:"transparent"}));plotMark(g,x,y,i,5.7);
+            g.append(svgPiece("circle",{cx:x,cy:y,r:12,fill:"transparent"}));plotMark(g,x,y,i,5.7);
           });
         }
       });
@@ -255,15 +280,16 @@ function makePlot(data,cfg,inspect,stageWidth=690){
       for(const items of clusters.values()){
         const row=items[0],x=px(row.metrics[cfg.xmetric]),y=py(row.metrics[metric]);
         const ids=items.map(item=>format(item.case)).join(", ");
-        linkMark(items,translateUI("حالت ")+ids+" · "+metricLabel(data,cfg.xmetric)+" "+format(row.metrics[cfg.xmetric])+" · "+yLabel+" "+format(row.metrics[metric]),g=>{
-          g.append(svgPiece("circle",{cx:x,cy:y,r:11,fill:"transparent"}));plotMark(g,x,y,items.length>1?1:0,items.length>1?7:5.5);
+        const readings=metricLabel(data,cfg.xmetric)+" "+format(row.metrics[cfg.xmetric])+" · "+yLabel+" "+format(row.metrics[metric]);
+        linkMark(items,translateUI("حالت ")+ids+" · "+readings,g=>{
+          g.append(svgPiece("circle",{cx:x,cy:y,r:12,fill:"transparent"}));plotMark(g,x,y,items.length>1?1:0,items.length>1?7:5.5);
           const text=items.length>1?"×"+format(items.length):format(row.case);
           const size=11,w=plotMeasure(text,size),tx=x+w+14>width?x-w-10:x+9,ty=y-7;
           if(clusters.size<=12&&!occupied.some(r=>tx+w>r.x&&r.x+r.w>tx&&Math.abs(ty-r.y)<size)){
             plotText(g,tx,ty,text,{anchor:"start",size,color:plotInk});
             occupied.push({x:tx,y:ty,w});
           }
-        });
+        },active=>caseLabel(active,data)+" · "+readings);
       }
     }
     return finish(y+3);

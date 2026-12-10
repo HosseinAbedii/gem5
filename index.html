@@ -5,7 +5,7 @@
   <meta name="color-scheme" content="light"><title>دموی آزمایشگاه gem5</title>
 <meta name="description" content="دموی تعاملی آزمایشگاه معماری کامپیوتر با داده‌های فرضی و پیوند ویزارد نصب محلی.">
   <link rel="preload" href="./Shabnam-400.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=ui-0.4.4"><link rel="stylesheet" href="./processors.css"><link rel="stylesheet" href="./study.css?v=ui-0.4.4"><script defer src="./translations.js?v=ui-0.4.4"></script><script defer src="./locale.js"></script><script defer src="./comparison.js?v=ui-0.4.4"></script><script defer src="./processors.js"></script><script defer src="./architecture.js?v=ui-0.4.4"></script><script defer src="./topology.js?v=ui-0.4.4"></script><script defer src="./coherence.js"></script><script defer src="./internals.js?v=ui-0.4.4"></script><script defer src="./plots.js?v=ui-0.4.4"></script><script defer src="./chart-studio.js?v=ui-0.4.4"></script><script defer src="./run-progress.js"></script><link rel="stylesheet" href="./learning-tour.css?v=site-tour-2"><script defer src="./learning-tour.js?v=site-tour-2"></script><link rel="stylesheet" href="./demo.css"><script defer src="./demo.js?v=sandbox-1"></script><script defer src="./app.js?v=ui-0.4.4"></script>
+  <link rel="stylesheet" href="./style.css?v=ui-0.5.0"><link rel="stylesheet" href="./processors.css"><link rel="stylesheet" href="./study.css?v=ui-0.5.0"><script defer src="./translations.js?v=ui-0.5.0"></script><script defer src="./locale.js"></script><script defer src="./comparison.js?v=ui-0.5.0"></script><script defer src="./processors.js"></script><script defer src="./architecture.js?v=ui-0.5.0"></script><script defer src="./topology.js?v=ui-0.5.0"></script><script defer src="./coherence.js"></script><script defer src="./internals.js?v=ui-0.5.0"></script><script defer src="./plots.js?v=ui-0.5.0"></script><script defer src="./chart-studio.js?v=ui-0.5.0"></script><script defer src="./run-progress.js"></script><link rel="stylesheet" href="./learning-tour.css?v=ui-0.5.0"><script defer src="./learning-tour.js?v=site-tour-2"></script><link rel="stylesheet" href="./demo.css"><script defer src="./demo.js?v=sandbox-1"></script><script defer src="./app.js?v=ui-0.5.0"></script>
 </head>
 <body>
 <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="i-chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
@@ -60,31 +60,35 @@
 <div class="layout">
   <button id="toggle-nav" class="mobile-pick" aria-controls="library" aria-expanded="false"><svg class="ico" aria-hidden="true"><use href="#i-menu"></use></svg><span id="mobile-nav-label">انتخاب مدل آموزشی</span></button>
   <div id="nav-backdrop" class="nav-backdrop" hidden></div>
-  <aside class="library" id="library" aria-labelledby="nav-title">
+  <div class="library" role="complementary" id="library" aria-labelledby="nav-title">
     <div class="lib-head"><div class="side-title"><span class="side-icon" id="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-book"></use></svg></span><h2 id="nav-title">کتابخانهٔ مدل‌ها</h2></div>
       <button id="close-nav" class="icon close-nav" aria-label="بستن فهرست"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
     <label class="searchbox"><svg class="ico" aria-hidden="true"><use href="#i-search"></use></svg><input type="search" id="nav-search" aria-label="جست‌وجوی مدل یا پارامتر" placeholder="جست‌وجوی مدل‌ها" autocomplete="off"></label>
     <div class="collection"><span id="nav-count" role="status"></span><button id="refresh" class="icon" title="تازه‌سازی اجراها" aria-label="تازه‌سازی اجراها" hidden><svg class="ico" aria-hidden="true"><use href="#i-history"></use></svg></button></div>
     <nav id="course" aria-label="فهرست مدل‌های آموزشی"></nav>
     <div id="history" hidden></div>
-  </aside>
+  </div>
   <main id="main" tabindex="-1">
     <div id="load-status" role="status">در حال بارگذاری آزمایشگاه…</div>
     <div id="workspace" hidden>
       <section class="hero" aria-labelledby="lesson-title">
-        <div class="hero-text"><div class="crumb"><svg class="ico" aria-hidden="true"><use href="#i-book"></use></svg><span id="crumb"></span></div>
-          <h1 id="lesson-title" tabindex="-1"></h1><p id="question"></p>
-          <div class="processor-settings" id="cpu-controls" aria-label="انتخاب مدل پردازنده"></div></div>
+        <header class="bench-heading">
+          <div class="hero-text"><div class="crumb"><svg class="ico" aria-hidden="true"><use href="#i-book"></use></svg><span id="crumb"></span></div>
+            <h1 id="lesson-title" tabindex="-1"></h1><p id="question"></p>
+          </div>
+          <button type="button" class="text-btn setup-jump" id="go-to-setup"><svg class="ico" aria-hidden="true"><use href="#i-sliders"></use></svg> رفتن به تنظیمات آزمایش</button>
+        </header>
         <figure class="scheme" id="architecture-view" tabindex="-1" aria-labelledby="map-title">
           <figcaption class="map-heading"><span id="map-title"><svg class="ico" aria-hidden="true"><use href="#i-nodes"></use></svg> نقشهٔ معماری</span><span class="map-kind">پیش‌نمایش تنظیمات</span></figcaption>
           <div class="map-select-row"><label class="map-case" id="map-case-label" hidden>حالت روی نقشه <select id="map-case"></select></label><button type="button" class="tune-cpu" id="tune-cpu" hidden>تنظیم همین پردازنده</button></div>
           <div id="diagram" class="circuit"></div>
-          <div id="map-caption" class="map-caption" role="status" aria-atomic="true"></div><div id="map-walk"></div>
+          <div class="board-reading"><div id="map-caption" class="map-caption" role="status" aria-atomic="true"></div><div id="map-walk"></div></div>
         </figure>
+        <section class="processor-settings" id="cpu-controls" aria-label="انتخاب مدل پردازنده"></section>
       </section>
       <div id="work-internals" hidden></div>
       <section class="panel setup" aria-labelledby="setup-title">
-        <div class="panel-heading"><h2 id="setup-title"><svg class="ico" aria-hidden="true"><use href="#i-sliders"></use></svg> تنظیم آزمایش</h2>
+        <div class="panel-heading"><h2 id="setup-title" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-sliders"></use></svg> تنظیم آزمایش</h2>
           <div class="tabs" role="tablist" aria-label="روش ویرایش"><button id="form-tab" role="tab" aria-selected="true" aria-controls="form-pane">فرم</button><button id="json-tab" role="tab" aria-selected="false" aria-controls="json-pane" tabindex="-1">JSON</button></div></div>
         <div class="editor-content">
           <div id="form-pane" role="tabpanel" aria-labelledby="form-tab">
@@ -101,7 +105,7 @@
             <input type="file" id="json-file" accept=".json,application/json" hidden></div>
           <div id="feedback" role="status" tabindex="-1" hidden></div>
         </div>
-        <div class="run-bar"><div class="run-summary"><span class="run-icon"><svg class="ico" aria-hidden="true"><use href="#i-layers"></use></svg></span><div><strong id="count"></strong><small id="run-hint"></small><button type="button" class="map-shortcut" id="view-edit-map">دیدن محل تغییر روی نقشه</button></div></div>
+        <div class="run-bar"><div class="run-summary"><span class="run-icon"><svg class="ico" aria-hidden="true"><use href="#i-layers"></use></svg></span><div><strong id="count"></strong><small id="run-hint"></small><button type="button" class="map-shortcut" id="fix-input" hidden>رفتن به ورودی نیازمند اصلاح</button><button type="button" class="map-shortcut" id="view-edit-map">دیدن محل تغییر روی نقشه</button></div></div>
           <button class="primary" id="run" disabled aria-describedby="run-hint"><svg class="ico" aria-hidden="true"><use href="#i-play"></use></svg><span id="run-label">اجرای آزمایش</span></button><button id="demo-sample" type="button" class="soft">مشاهدهٔ نتایج نمونه</button></div>
       </section>
     </div>

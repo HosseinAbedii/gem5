@@ -100,7 +100,7 @@ function setView(next) {
 function clearDrawer(restoreFocus = true) {
   const side = $("library");
   const wasOpen = side.classList.contains("expanded");
-  side.classList.remove("expanded"); side.removeAttribute("role"); side.removeAttribute("aria-modal");
+  side.classList.remove("expanded"); side.setAttribute("role","complementary"); side.removeAttribute("aria-modal");
   document.body.classList.remove("drawer-open"); $("nav-backdrop").hidden = true;
   $("toggle-nav").setAttribute("aria-expanded","false"); $("main").inert = false; document.querySelector(".top").inert = false;
   if (wasOpen && mobile.matches && restoreFocus) $("toggle-nav").focus();
@@ -208,6 +208,8 @@ function bump(save = true) {
   $("run").disabled = true;
   $("demo-sample").textContent = translateUI(runs.some(r=>r.lesson === doc.lesson) ? "مشاهدهٔ نتیجهٔ این مدل" : "مشاهدهٔ نتایج نمونه");
   const count = Object.keys(doc.sweep).length;
+  $("fix-input").hidden=!summary.error;
+  $("view-edit-map").hidden=Boolean(summary.error);
   $("add-axis").disabled = count>=3 || !currentFields().some(k=>!Object.hasOwn(doc.sweep,k) && (k!=="cpu" || processorOptions(current(),doc).length>1));
   const checking = mode === "json" && jsonState.pending === true;
   $("architecture-view").setAttribute("aria-busy", String(checking));
@@ -342,8 +344,10 @@ function openLesson(id, writeRoute = false, focus = true) {
   if (!Object.hasOwn(info.lessons,id)) return;
   remember();
   if (doc?.lesson !== id) expandedGroups.set(info.lessons[id].group,true);
-  const cached = savedDraft(id);
-  adopt(cached?.doc ?? info.lessons[id].template, cached?.mode === "json" ? cached.raw : null);
+  if (doc?.lesson !== id || siteTourPreview) {
+    const cached = savedDraft(id);
+    adopt(cached?.doc ?? info.lessons[id].template, cached?.mode === "json" ? cached.raw : null);
+  }
   setView("work"); if (writeRoute) route("#model="+id);
   if (focus) { $("lesson-title").focus({preventScroll:true}); window.scrollTo(0,0); }
 }
@@ -426,7 +430,7 @@ function measurementTable(data, keys, raw, file, lesson) {
   }
   table.append(head,body); wrap.append(table); return wrap;
 }
-function focusResultSection(heading) {
+function focusSection(heading) {
   heading.scrollIntoView({block:"start"});
   heading.focus({preventScroll:true});
 }
@@ -485,7 +489,7 @@ function paintResults(state, data, experiment) {
   ]) {
     const heading = section.querySelector("h2");
     heading.tabIndex = -1;
-    jumps.append(button(translateUI(label),()=>focusResultSection(heading),"soft",glyph));
+    jumps.append(button(translateUI(label),()=>focusSection(heading),"soft",glyph));
   }
   content.append(jumps,kpis);
   const tabs = el("div",null,"result-tabs"); tabs.setAttribute("role","tablist"); tabs.setAttribute("aria-label",translateUI("نمایش نتایج"));
@@ -509,7 +513,7 @@ function paintResults(state, data, experiment) {
     picker.value=id;picker.dispatchEvent(new Event("change"));
   }, id=>{
     selectTarget(id);
-    focusResultSection(comparison.querySelector("h2"));
+    focusSection(comparison.querySelector("h2"));
   }));
   content.append(architecture,comparison);
   if(data.rows.some(row=>row.parameters.processor_id))content.append(resultProfiles(data));
@@ -525,13 +529,11 @@ async function loadRun(id) {
   const serial = ++resultSerial;
   try {
     const value = await request("/api/runs/"+id);
-    if (serial !== resultSerial || id !== viewing) return;
-    if (view === "runs") {
-      $("result-message").replaceChildren();
-      const previous = seen?.state;
-      if (!previous || previous.id !== id || previous.status !== value.state.status ||
-          previous.done !== value.state.done || previous.message !== value.state.message || previous.phase_at !== value.state.phase_at) paintResults(value.state,value.result,value.experiment);
-    }
+    if (serial !== resultSerial || id !== viewing || view !== "runs") return;
+    $("result-message").replaceChildren();
+    const previous = seen?.state;
+    if (!previous || previous.id !== id || previous.status !== value.state.status ||
+        previous.done !== value.state.done || previous.message !== value.state.message || previous.phase_at !== value.state.phase_at) paintResults(value.state,value.result,value.experiment);
     seen = value;
   } catch(e) {
     if (serial !== resultSerial || id !== viewing || view !== "runs") return;
@@ -547,7 +549,7 @@ async function loadRun(id) {
   }
 }
 async function openRun(id, writeRoute = false, focus = true) {
-  const wasSame = view === "runs" && viewing === id && seen;
+  const wasSame = id && viewing === id && seen?.state.id === id;
   if (!wasSame) { seen = null; dataTab = "chart"; }
   viewing = id; setView("runs");
   if (writeRoute) route(id ? "#run="+id : "#runs");
@@ -570,7 +572,7 @@ async function tick() {
   try {
     await listRuns();
     if (view === "runs" && viewing && (!seen || live(seen.state.status))) await loadRun(viewing);
-    if (view === "work" && !activeId) seen = null;
+    if (view === "work" && !activeId && live(seen?.state.status)) seen = null;
   } catch(e) { if(view === "runs") $("result-message").textContent=e.message; }
   finally { polling = false; }
 }
@@ -633,7 +635,11 @@ async function init() {
   $("engine-form").onsubmit=e=>{e.preventDefault();findEngine($("engine-input").value.trim());};$("rediscover").onclick=()=>findEngine("");
   $("nav-search").oninput=e=>{libraryQuery[view]=e.target.value;library();};
   $("toggle-nav").onclick=drawer;$("close-nav").onclick=()=>clearDrawer();$("nav-backdrop").onclick=()=>clearDrawer();
-  mobile.addEventListener("change",()=>clearDrawer(false));
+  mobile.addEventListener("change",()=>{
+    if(mobile.matches && $("library").contains(document.activeElement)) $("toggle-nav").focus();
+    else if(!mobile.matches && document.activeElement===$("close-nav")) $("nav-search").focus();
+    clearDrawer(false);
+  });
   document.addEventListener("keydown",event=>{
     if(!$("library").classList.contains("expanded"))return;
     if(event.key==="Escape"){event.preventDefault();clearDrawer();return;}
@@ -646,6 +652,16 @@ async function init() {
     if(event.shiftKey && document.activeElement===items[0]){event.preventDefault();items.at(-1).focus();}
     else if(!event.shiftKey && document.activeElement===items.at(-1)){event.preventDefault();items[0].focus();}
   });
+  $("go-to-setup").onclick=()=>focusSection($("setup-title"));
+  $("fix-input").onclick=()=>{
+    const invalid=$("form-pane").querySelector('[aria-invalid="true"]:not(:disabled)');
+    const field=mode==="json" ? $("json-box") : invalid?.querySelector("input,button,select") ??
+      invalid ?? $("axes").querySelector("select") ?? $("form-tab");
+    const details=field.closest("details");
+    if(details) details.open=true;
+    field.focus({preventScroll:true});
+    field.scrollIntoView({block:"center"});
+  };
   $("work-view").onclick=()=>openLesson(doc.lesson,true);
   $("reports-view").onclick=async()=>{try{await listRuns();await openRun(runs.some(r=>r.id===viewing)?viewing:activeId || runs[0]?.id || null,true);}catch(e){
     if(view==="runs") $("result-message").textContent=e.message;
