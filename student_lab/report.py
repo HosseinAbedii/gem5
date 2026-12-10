@@ -126,10 +126,12 @@ def observation(result):
     axes = list(result["experiment"]["sweep"])
     if not axes or len(rows) < 2:
         return ""
-    axis = axes[0]
     first = rows[0]
+    axis = next((key for key in axes if any(row["settings"][key] != first["settings"][key] for row in rows)), None)
+    if axis is None:
+        return ""
     others = [r for r in rows if r["settings"][axis] != first["settings"][axis] and all(
-        r["settings"][k] == first["settings"][k] for k in axes[1:])]
+        r["settings"][k] == first["settings"][k] for k in axes if k != axis)]
     if not others:
         return ""
     second = others[0]

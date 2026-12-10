@@ -22,7 +22,7 @@ from architecture import ARCHITECTURE_VERSION, default_field, measured, scene
 from catalog import CPU_MODELS, FIELDS, LESSONS, expand, value_label
 from measure import METRICS
 from processors import SUGGESTED, SUGGESTIONS, available, library, normalize, save, verify
-from runner import DEFAULT_OUTPUT, ROOT, RUN_ID, discover, dump, history, load, new_run, recorded_counters, run_experiment, status
+from runner import DEFAULT_OUTPUT, ROOT, RUN_ID, discover, dump, history, load, new_run, read_result, recorded_counters, run_experiment, status
 
 WEB_FILES = {**{"/"+name:name for name in ("coherence.js", "internals.js", "topology.js", "plots.js", "chart-studio.js", "run-progress.js", "study.css", "learning-tour.js", "learning-tour.css")},
              "/": "index.html", "/app.js": "app.js", "/style.css": "style.css", "/architecture.js": "architecture.js", "/processors.js": "processors.js", "/processors.css": "processors.css", "/comparison.js": "comparison.js", "/locale.js": "locale.js",
@@ -55,7 +55,7 @@ class Classroom:
         if name != "report.pdf" and not name.startswith("chart-"):
             return original
         from report import chart_svg, localized_result, write_pdf
-        result = load(directory / "result.json")
+        result = read_result(directory)
         metric = name[6:-4] if name.startswith("chart-") else None
         if metric is not None:
             known = metric in METRICS or metric in result.get("metric_definitions", {})
@@ -156,15 +156,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def bundle(self, directory):
         from report import localized_result
+        state = status(directory)
         with tempfile.TemporaryFile() as f:
             with ZipFile(f, "w", ZIP_DEFLATED, compresslevel=4) as archive:
                 for path in sorted(directory.rglob("*")):
                     name = path.relative_to(directory).as_posix()
                     if path.is_file() and (name == "status.json" or FILE_PATTERN.fullmatch(name)):
-                        if name == "result.json":
-                            archive.writestr(name, json.dumps(localized_result(load(path)), ensure_ascii=False))
-                        elif name == "status.json":
-                            archive.writestr(name, json.dumps(status(directory), ensure_ascii=False))
+                        if name == "status.json":
+                            archive.writestr(name, json.dumps(state, ensure_ascii=False))
+                        elif state["status"] != "complete":
+                            archive.write(path, name)
+                        elif name == "result.json":
+                            archive.writestr(name, json.dumps(localized_result(read_result(directory)), ensure_ascii=False))
                         else:
                             archive.write(self.app.artifact_path(directory, name), name)
             size = f.tell()
@@ -206,7 +209,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(dict(scene=scene(doc["lesson"],cases[index-1],field), cases=labels, case=index))
             arch = re.fullmatch(r"/api/runs/([^/]+)/architecture", path)
             if arch and RUN_ID.fullmatch(arch[1]) and isinstance(data, dict):
-                result = load(self.app.output/arch[1]/"result.json")
+                result = read_result(self.app.output/arch[1])
                 from report import localized_result
                 return self.reply(measured(localized_result(result), data.get("field"), data.get("case"), self.app.output/arch[1]))
             if path == "/api/engine":
@@ -247,8 +250,9 @@ class Handler(BaseHTTPRequestHandler):
                 if len(parts) == 3:
                     state = status(directory)
                     from report import localized_result
-                    result = localized_result(load(directory/"result.json")) if state["status"] == "complete" else None
-                    return self.reply(dict(state=state, experiment=load(directory/"experiment.json"), result=result))
+                    result = localized_result(read_result(directory)) if state["status"] == "complete" else None
+                    experiment = result["experiment"] if result else load(directory/"experiment.json")
+                    return self.reply(dict(state=state, experiment=experiment, result=result))
                 if parts[3:] == ["bundle.zip"]:
                     return self.bundle(directory)
                 if parts[3] == "files":
@@ -257,7 +261,7 @@ class Handler(BaseHTTPRequestHandler):
                         download = "download" in parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                         if name == "result.json":
                             from report import localized_result
-                            return self.reply(localized_result(load(directory/name)), filename=name if download else None)
+                            return self.reply(localized_result(read_result(directory)), filename=name if download else None)
                         return self.send_path(self.app.artifact_path(directory, name), download=download)
         raise FileNotFoundError()
 

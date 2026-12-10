@@ -87,6 +87,7 @@ function hardwareInspector(id) {
       const section=el("div",null,"per-core-stats");
       const heading=el("h3",translateUI("فعالیت ثبت‌شدهٔ هر هسته"));
       const wrap=el("div",null,"tablewrap"),table=el("table"),head=el("thead"),body=el("tbody"),labels=el("tr");
+      wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label",heading.textContent);
       table.setAttribute("aria-label",heading.textContent);
       for(const label of [translateUI("شمارهٔ هسته"),translateUI("دستورهای نهایی‌شده"),translateUI("چرخه‌ها"),"IPC"]){
         const th=el("th",label);th.scope="col";labels.append(th);

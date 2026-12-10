@@ -35,6 +35,24 @@ def load(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def read_result(directory):
+    try:
+        result = load(directory / "result.json")
+        experiment, rows = result["experiment"], result["rows"]
+        if (experiment["lesson"] not in LESSONS or not isinstance(experiment["sweep"], dict)
+                or not isinstance(experiment["parameters"], dict) or not isinstance(result["workload"], str)
+                or not isinstance(rows, list) or not rows):
+            raise ValueError()
+        for row in rows:
+            if (not isinstance(row["settings"], dict) or not isinstance(row["parameters"], dict)
+                    or type(row["case"]) is not int or not isinstance(row["metrics"], dict)
+                    or type(row["metrics"].get("time_us")) not in (int, float) or row["metrics"]["time_us"] <= 0):
+                raise ValueError()
+        return result
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ValueError(tr("فایل نتیجهٔ این اجرا ناقص یا ناخواناست.")) from exc
+
+
 def local_builds(names):
     """Look for source builds when the handout was extracted away from gem5."""
     queue = deque([(Path.home(), 0), (Path("/opt"), 0)])
@@ -277,8 +295,22 @@ def status(directory):
     return state
 
 
+def _read_state(directory):
+    try:
+        state = load(directory / "status.json")
+        if (not isinstance(state, dict) or state.get("id") != directory.name
+                or state.get("lesson") not in LESSONS or state.get("status") not in
+                ("queued", "running", "complete", "failed", "cancelled", "interrupted")
+                or not all(isinstance(state.get(key), str) for key in ("created", "message"))
+                or not all(type(state.get(key)) is int for key in ("done", "total"))):
+            raise ValueError()
+        return state
+    except (TypeError, ValueError) as exc:
+        raise ValueError(tr("فایل وضعیت این اجرا ناقص یا ناخواناست.")) from exc
+
+
 def _status(directory):
-    state = load(directory/"status.json")
+    state = _read_state(directory)
     if state["status"] in ("running", "queued"):
         path = directory/".lock"
         if path.exists():
@@ -287,7 +319,7 @@ def _status(directory):
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
                     return state
-                state = load(directory/"status.json")
+                state = _read_state(directory)
         elif time.time() - (directory/"status.json").stat().st_mtime < 10:
             return state
         if state["status"] in ("running", "queued"):
@@ -306,7 +338,10 @@ def recorded_counters(output, engine, cls):
         if state["status"]!="complete" or any(instance.get(k)!=engine[k] for k in ("path","version")):
             continue
         directory = output/state["id"]
-        result = load(directory/"result.json")
+        try:
+            result = read_result(directory)
+        except (ValueError, OSError):
+            continue
         for row in result["rows"]:
             p = row["parameters"]
             if p.get("processor_class", standard.get(p["cpu"])) != cls:
@@ -331,7 +366,15 @@ def history(output):
     entries = []
     for path in sorted(output.iterdir(), reverse=True):
         if RUN_ID.fullmatch(path.name) and (path/"status.json").is_file():
-            entry = status(path)
+            try:
+                entry = status(path)
+            except (OSError, ValueError):
+                # Keep the archive visible and the rest of the history usable.
+                try:
+                    created = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
+                except OSError:
+                    continue
+                entry = dict(id=path.name, lesson=None, created=created, status="unreadable")
             entry.pop("events", None)
             entries.append(entry)
     return sorted(entries, key=lambda x: x["created"], reverse=True)

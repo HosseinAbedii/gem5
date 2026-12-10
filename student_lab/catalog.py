@@ -227,7 +227,9 @@ lesson("area", G_POWER, "مساحت سلول‌های SRAM", "با تغییر ظ
        MEM + ["cell_um2"], ["time_us", "area_mm2", "l1d_misses"], "l1d_kib", [16, 32, 64])
 
 LESSONS["l3"]["cpus"] = list(CPU_MODELS)
-LESSONS["l3"]["availability"] = {}
+LESSONS["l3"]["availability"] = {
+    key: [*TIMED_CPUS, "atomic"] for key in ("l1i_kib", "l1d_kib", "l2_kib", "l2_assoc", "banks", "prefetch")
+}
 for key in ("cpu", "processes", "l3"):
     LESSONS[key]["availability"].update({field:[*TIMED_CPUS, "atomic"] for field in L3_FIELDS})
 
@@ -310,7 +312,7 @@ def expand(doc, library=None):
     for k, compatible in availability.items():
         if k in L3_FIELDS:
             continue  # Validate the effective CPU and L3 capacity for each expanded case below.
-        if k in params and not any(cpu in compatible for cpu in selected) and params[k] != FIELDS[k]["default"]:
+        if k in params and not any(cpu in compatible for cpu in selected) and params[k] != model["base"].get(k, FIELDS[k]["default"]):
             raise ValueError(tr("{0} برای پردازندهٔ انتخاب‌شده قابل تنظیم نیست.").format(FIELDS[k]['label']))
         if k in sweep and any(cpu not in compatible for cpu in selected):
             raise ValueError(tr("برای مقایسهٔ {0} یک پردازندهٔ سازگار انتخاب کنید.").format(FIELDS[k]['label']))

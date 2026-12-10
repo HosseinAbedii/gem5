@@ -6,7 +6,7 @@ from functools import lru_cache
 from measure import METRICS, measured_core_activity, stats_blocks
 from internals import recorded_hardware, recorded_l3, structures
 
-ARCHITECTURE_VERSION = 12
+ARCHITECTURE_VERSION = 13
 
 FIELD_MAP = {
     "line_layout": ("ruby", "هر هسته ابتدا یک کلمه می‌خواند. هستهٔ صفر آن را می‌نویسد و هسته‌های دیگر دوباره می‌خوانند. چیدمان آدرس تعیین می‌کند کدام دسترسی‌ها یک خط کش را هدف می‌گیرند.", "line_invalidations"),
@@ -62,7 +62,11 @@ FIELD_MAP = LocalizedCatalog(FIELD_MAP)
 
 
 def default_field(doc):
-    return next(iter(doc["sweep"]), next(iter(LESSONS[doc["lesson"]]["template"]["sweep"]), "clock_mhz"))
+    sweep = doc["sweep"]
+    varying = next((key for key, values in sweep.items() if len(values) > 1), None)
+    if varying:
+        return varying
+    return next(iter(sweep), next(iter(LESSONS[doc["lesson"]]["template"]["sweep"]), "clock_mhz"))
 
 def topology(lesson, target, p):
     if lesson=="coherence":

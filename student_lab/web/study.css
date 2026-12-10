@@ -41,6 +41,8 @@
 .plot-caption,.plot-detail{margin:7px 0 0}
 .plot-detail{font-size:.92rem;color:var(--accent-deep);font-weight:700}
 .plot-detail:empty{display:none}
+.plot-case-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-block-start:5px}
+.plot-case-actions .text-btn{min-height:44px}
 .plot-tools{margin-block:12px 0}
 .plot-tools button{min-height:44px}
 .plot-companion:not(:empty){border-block-start:1px solid var(--line);margin-block-start:15px}
@@ -72,6 +74,7 @@
  .print-study-chart :is(.layout,main,#results,#result-body,.result-content,#chart-view-panel){display:block;width:100%;margin:0;padding:0;border:0;box-shadow:none}
  .print-study-chart .result-content>:not(#chart-view-panel),.print-study-chart .chart-studio>:is(.plot-controls,.plot-tools,.plot-modes,.plot-companion){display:none!important}
  .print-study-chart .chart-studio{padding:0;border:0}
+ .print-study-chart .plot-case-actions{display:none!important}
  .print-study-chart .plot-stage{overflow:visible;max-height:none;border:0}
  .print-study-chart .study-svg{width:100%;height:auto;max-height:235mm;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .print-study-chart .chart-studio h2{margin-block-end:8px}
