@@ -118,7 +118,7 @@ function plotPreset(data,keys){
   const nums=keys.filter(k=>data.rows.some(r=>Number.isFinite(r.metrics[k])));
   const mixes=Object.keys(plotMixtures).filter(k=>data.rows.some(r=>mixValues(r,k)));
   const mix=lesson==="l3"&&mixes.includes("l3")?"l3":lesson==="ram"&&mixes.includes("traffic")?"traffic":lesson==="cacti"&&mixes.includes("energy")?"energy":lesson==="mshr"&&mixes.includes("mshr")?"mshr":mixes.includes("cache")?"cache":mixes[0];
-  const metric=(lesson==="ram"?"dram_latency_ns":model.metrics.find(k=>k!=="time_us"&&nums.includes(k)))??nums[0]??keys[0];
+  const metric=(lesson==="ram"&&nums.includes("dram_latency_ns")?"dram_latency_ns":model.metrics.find(k=>k!=="time_us"&&nums.includes(k)))??nums[0]??keys[0];
   const available=["bars"];
   if(axes.length)available.unshift("sweep");
   if(axes.length>=2)available.splice(1,0,"matrix");

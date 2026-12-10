@@ -105,7 +105,10 @@ def build_frontend(source, output, english):
     html = replace(html, '<span id="run-label">اجرای آزمایش</span></button>',
                    '<span id="run-label">اجرای آزمایش</span></button>'
                    '<button id="demo-sample" type="button" class="soft">مشاهدهٔ نتایج نمونه</button>')
-    html = html.replace('./style.css"', './style.css?v=ui-0.4.3"').replace('./demo.js"', './demo.js?v=sandbox-1"').replace('./app.js"', './app.js?v=ui-0.4.3"').replace('./translations.js"', './translations.js?v=ui-0.4.3"')
+    for asset in ("style.css", "study.css", "app.js", "architecture.js", "chart-studio.js",
+                  "comparison.js", "internals.js", "plots.js", "topology.js", "translations.js"):
+        html = html.replace(f'./{asset}"', f'./{asset}?v=ui-0.4.4"')
+    html = html.replace('./demo.js"', './demo.js?v=sandbox-1"')
     html = html.replace('./learning-tour.js"', './learning-tour.js?v=site-tour-2"')
     html = html.replace('./learning-tour.css"', './learning-tour.css?v=site-tour-2"')
     html = replace(html, "</div></header>", f"""</div></header>

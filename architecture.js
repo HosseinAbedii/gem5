@@ -309,12 +309,16 @@ function updateArchitecture() {
   previewKey=key;clearTimeout(previewTimer);const serial=++previewSerial;
   const map=$("diagram"), caption=$("map-caption");
   const stand=$("work-internals");
-  if(!okay) {
+  function clearPreview(message) {
     stand.hidden=true;
     $("tune-cpu").hidden=true;previewedCpu=null;
     clearCircuit(map);
     map.replaceChildren();$("map-walk").replaceChildren();$("map-case-label").hidden=true;
-    caption.textContent=mode==="json" && !jsonState.error?translateUI("در حال بررسی تنظیمات…"):translateUI("با اصلاح ورودی، نقشهٔ همین تنظیمات نمایش داده می‌شود.");
+    $("view-edit-map").textContent=translateUI("دیدن محل تغییر روی نقشه");
+    caption.textContent=message;
+  }
+  if(!okay) {
+    clearPreview(mode==="json" && !jsonState.error?translateUI("در حال بررسی تنظیمات…"):translateUI("با اصلاح ورودی، نقشهٔ همین تنظیمات نمایش داده می‌شود."));
     return;
   }
   previewTimer=setTimeout(async()=>{
@@ -332,7 +336,10 @@ function updateArchitecture() {
       data.cases.forEach((v,i)=>{const o=el("option",translateUI("حالت ")+format(i+1)+(v?" · "+v:""));o.value=i+1;picker.append(o);});
       picker.value=data.case;$("map-case-label").hidden=data.cases.length<2;
       $("view-edit-map").textContent=translateUI("روی نقشه · ")+pic.part;
-    } catch(e) { if(serial===previewSerial){stand.hidden=true;clearCircuit(map);map.replaceChildren();caption.textContent=e.message;previewKey="";} }
+    } catch(e) { if(serial===previewSerial){
+      clearPreview(e.message);previewKey="";
+      caption.append(button(translateUI("تلاش دوباره"),()=>updateArchitecture(),"text-btn","history"));
+    } }
   },50);
 }
 function architectureResult(state, data) {
@@ -361,6 +368,7 @@ function architectureResult(state, data) {
   const evidence=el("div",null,"arch-evidence");evidence.setAttribute("aria-live","polite");panel.append(evidence);
   let generation=0, selected=null;
   function show(view) {
+    legend.hidden=false;
     selected=view.selected.case;caseSelect.value=selected;fieldSelect.value=view.field;
     const frames=[view.reference,view.selected].filter(Boolean);
     const buttons=[];
@@ -368,7 +376,7 @@ function architectureResult(state, data) {
       const frame=frames[i], pic=frame.scene;
       const label=pic.hardware_source==="recorded"?translateUI("پیکربندی ثبت‌شدهٔ gem5"):translateUI("تنظیمات ذخیره‌شدهٔ آزمایش");
       const row=data.rows.find(r=>r.case===frame.case);
-      if(row?.coherence)timeline.replaceChildren(coherenceTimeline(row,state.id));
+      timeline.replaceChildren(...(row?.coherence ? [coherenceTimeline(row,state.id)] : []));
       inside.update(pic,row?.metrics,label+translateUI(" · حالت ")+format(frame.case));
       buttons.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));
       diagram.querySelector(".walk-node")?.classList.remove("walk-node");
@@ -393,7 +401,7 @@ function architectureResult(state, data) {
       const metric=el("div",null,"evidence-item"), v=entry.value, before=entry.before;
       metric.append(el("span",entry.label+(entry.unit?" ("+entry.unit+")":"")));
       const values=el("div",null,"evidence-values");
-      if(compare) values.append(el("bdi",compactValue(before)),el("span","←"),el("bdi",compactValue(v)));
+      if(compare) values.append(el("bdi",compactValue(before)),el("span",labLanguage==="fa"?"←":"→"),el("bdi",compactValue(v)));
       else values.append(el("bdi",compactValue(v)));
       metric.append(values);
       if(compare && before!=null && v!=null){
@@ -408,13 +416,17 @@ function architectureResult(state, data) {
     try {
       const value=await request("/api/runs/"+state.id+"/architecture",{field,case:which});
       if(serial===generation)show(value);
-    }catch(e){if(serial===generation){inside.root.hidden=true;clearCircuit(diagram);diagram.replaceChildren();controls.replaceChildren();caption.textContent=e.message;evidence.replaceChildren();}}
+    }catch(e){if(serial===generation){
+      inside.root.hidden=true;clearCircuit(diagram);diagram.replaceChildren();controls.replaceChildren();
+      timeline.replaceChildren();walk.replaceChildren();legend.hidden=true;evidence.replaceChildren();
+      caption.replaceChildren(el("span",e.message),button(translateUI("تلاش دوباره"),()=>load(field,which),"text-btn","history"));
+    }}
     finally{if(serial===generation)panel.setAttribute("aria-busy","false");}
   }
   fieldSelect.onchange=()=>load(fieldSelect.value,null);
   caseSelect.onchange=()=>load(fieldSelect.value,Number(caseSelect.value));
   const firstShared=data.workload==="coherence"?data.rows.find(r=>r.parameters.line_layout==="shared"):null;
-  load(axes[0] ?? null,firstShared?.case??null);return panel;
+  load(null,firstShared?.case??null);return panel;
 }
 
 function watchArchitecture() {

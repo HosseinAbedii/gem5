@@ -8,7 +8,7 @@ const digits = value => String(value).replace(/[۰-۹]/g, c => String("۰۱۲۳�
   .replace(/[٠-٩]/g, c => String("٠١٢٣٤٥٦٧٨٩".indexOf(c))).replace(/٫/g, ".");
 const searchable = value => digits(value).toLowerCase().replace(/ي/g,"ی").replace(/ك/g,"ک").replace(/[\u064B-\u065F\u200C\s_-]/g,"");
 const copy = value => JSON.parse(JSON.stringify(value));
-const titles = {queued:translateUI("در صف"), running:translateUI("در حال اجرا"), complete:translateUI("تکمیل شد"), failed:translateUI("خطا"), cancelled:translateUI("متوقف شد"), interrupted:translateUI("ناتمام")};
+const titles = {queued:translateUI("در صف"), running:translateUI("در حال اجرا"), complete:translateUI("تکمیل شد"), failed:translateUI("خطا"), cancelled:translateUI("متوقف شد"), interrupted:translateUI("ناتمام"), unreadable:translateUI("خوانده نشد")};
 const live = status => status === "running" || status === "queued";
 const groups = Object.fromEntries(Object.entries({
   "راه‌اندازی":"terminal", "حافظه و کش":"layers", "پردازنده و خط لوله":"chip",
@@ -20,7 +20,20 @@ let pending = false, polling = false, historySerial = 0, resultSerial = 0, edito
 let dataTab = "chart", libraryQuery = {work:"",runs:""};
 const expandedGroups = new Map();
 let drafts = {};
-try { drafts = JSON.parse(localStorage.getItem("gem5-demo-drafts") || "{}") || {}; } catch {}
+const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
+try {
+  const saved = JSON.parse(localStorage.getItem("gem5-demo-drafts"));
+  if (record(saved)) drafts = saved;
+} catch {}
+function savedDraft(id) {
+  const draft = drafts[id], model = info.lessons[id], value = draft?.doc;
+  if (value?.version !== 1 || value.lesson !== id || !record(value.parameters) || !record(value.sweep)) return null;
+  if (Object.keys(value.parameters).some(k=>!model.fields.includes(k)) ||
+      Object.entries(value.sweep).some(([k, values])=>!model.fields.includes(k) || !Array.isArray(values))) return null;
+  if (value.processors && (!record(value.processors) || Object.values(value.processors).some(p=>
+    !record(p) || !record(p.parameters) || !record(p.native) || !Array.isArray(p.counters)))) return null;
+  return draft;
+}
 const el = (tag, text, cls) => {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -110,14 +123,14 @@ function library() {
   const q = searchable(libraryQuery[view]);
   if (view === "runs") {
     const host = $("history"); host.replaceChildren();
-    const matches = runs.filter(r => searchable([info.lessons[r.lesson]?.title,r.lesson,titles[r.status],stamp(r.created)].join(" ")).includes(q));
+    const matches = runs.filter(r => searchable([info.lessons[r.lesson]?.title,r.lesson,r.id,titles[r.status],stamp(r.created)].join(" ")).includes(q));
     $("nav-count").textContent = format(matches.length) + translateUI(" نتیجهٔ نمونه");
     if (!matches.length) {
       host.append(el("p",q ? translateUI("اجرایی با این جست‌وجو پیدا نشد.") : translateUI("هنوز اجرایی ثبت نشده است."),"empty"));
       if(q)host.append(button(translateUI("پاک کردن جست‌وجو"),resetLibrarySearch,"text-btn"));
     }
     for (const r of matches) {
-      const b = button(info.lessons[r.lesson]?.title || r.lesson, () => openRun(r.id,true), "history-item" + (r.id === viewing ? " current":""));
+      const b = button(info.lessons[r.lesson]?.title || r.lesson || r.id, () => openRun(r.id,true), "history-item" + (r.id === viewing ? " current":""));
       const meta = el("span",null,"history-meta"); meta.append(el("span",translateUI("نتایج نمونه"),"status-tag complete"));
       b.append(meta); if (r.id === viewing) b.setAttribute("aria-current","page"); host.append(b);
     }
@@ -329,9 +342,8 @@ function openLesson(id, writeRoute = false, focus = true) {
   if (!Object.hasOwn(info.lessons,id)) return;
   remember();
   if (doc?.lesson !== id) expandedGroups.set(info.lessons[id].group,true);
-  const cached = drafts[id];
-  const saved = cached?.doc?.lesson === id && cached.doc.parameters && cached.doc.sweep;
-  adopt(saved ? cached.doc : info.lessons[id].template, saved && cached.mode === "json" ? cached.raw : null);
+  const cached = savedDraft(id);
+  adopt(cached?.doc ?? info.lessons[id].template, cached?.mode === "json" ? cached.raw : null);
   setView("work"); if (writeRoute) route("#model="+id);
   if (focus) { $("lesson-title").focus({preventScroll:true}); window.scrollTo(0,0); }
 }
@@ -396,7 +408,8 @@ function measurementTable(data, keys, raw, file, lesson) {
   head.append(cols);
   for (const row of data.rows) {
     const tr = el("tr"), name = el("th", null, "measurement-case"); name.scope = "row";
-    const config = Object.entries(row.settings).map(([k,v])=>info.fields[k].label+" "+settingLabel(k,v,data.experiment)).join(" / ");
+    const config = Object.entries(row.settings).map(([k,v])=>
+      [info.fields[k].label,settingLabel(k,v,data.experiment),info.fields[k].unit].filter(v=>v!=="" && v!=null).join(" ")).join(" / ");
     const rowName=row.parameters.processor_name && !Object.hasOwn(row.settings,"cpu") ? " · "+row.parameters.processor_name : "";
     name.append(el("span", format(row.case)+rowName, "measurement-case-name"));
     if (config) name.append(el("span", config, "measurement-case-settings"));
@@ -412,6 +425,10 @@ function measurementTable(data, keys, raw, file, lesson) {
     body.append(tr);
   }
   table.append(head,body); wrap.append(table); return wrap;
+}
+function focusResultSection(heading) {
+  heading.scrollIntoView({block:"start"});
+  heading.focus({preventScroll:true});
 }
 function paintResults(state, data, experiment) {
   const main = $("result-body"), content = el("div",null,"result-content"); main.replaceChildren(content);
@@ -459,7 +476,7 @@ function paintResults(state, data, experiment) {
     kpis.append(stat);
   }
   const architecture = architectureResult(state,data);
-  const comparison = compareRuns(state,data);
+  const {panel:comparison, selectTarget} = compareRuns(state,data);
   const jumps = el("nav",null,"result-jumps");
   jumps.setAttribute("aria-label",translateUI("رفتن به بخش‌های نتیجه"));
   for (const [section,label,glyph] of [
@@ -468,10 +485,7 @@ function paintResults(state, data, experiment) {
   ]) {
     const heading = section.querySelector("h2");
     heading.tabIndex = -1;
-    jumps.append(button(translateUI(label),()=>{
-      heading.scrollIntoView({block:"start"});
-      heading.focus({preventScroll:true});
-    },"soft",glyph));
+    jumps.append(button(translateUI(label),()=>focusResultSection(heading),"soft",glyph));
   }
   content.append(jumps,kpis);
   const tabs = el("div",null,"result-tabs"); tabs.setAttribute("role","tablist"); tabs.setAttribute("aria-label",translateUI("نمایش نتایج"));
@@ -493,6 +507,9 @@ function paintResults(state, data, experiment) {
     const field=architecture.querySelector("#structure-result-field");
     if(axis && [...field.options].some(option=>option.value===axis))field.value=axis;
     picker.value=id;picker.dispatchEvent(new Event("change"));
+  }, id=>{
+    selectTarget(id);
+    focusResultSection(comparison.querySelector("h2"));
   }));
   content.append(architecture,comparison);
   if(data.rows.some(row=>row.parameters.processor_id))content.append(resultProfiles(data));
@@ -510,12 +527,24 @@ async function loadRun(id) {
     const value = await request("/api/runs/"+id);
     if (serial !== resultSerial || id !== viewing) return;
     if (view === "runs") {
+      $("result-message").replaceChildren();
       const previous = seen?.state;
       if (!previous || previous.id !== id || previous.status !== value.state.status ||
           previous.done !== value.state.done || previous.message !== value.state.message || previous.phase_at !== value.state.phase_at) paintResults(value.state,value.result,value.experiment);
     }
     seen = value;
-  } catch(e) { if (serial === resultSerial && view === "runs") $("result-message").textContent = e.message; }
+  } catch(e) {
+    if (serial !== resultSerial || id !== viewing || view !== "runs") return;
+    if (!seen) $("results-title").textContent=translateUI("نتیجهٔ اجرا خوانده نشد");
+    const box=$("result-message");
+    const retry=button(translateUI("تلاش دوباره"), async()=>{
+      retry.disabled=true;
+      await loadRun(id);
+      if (view==="runs" && viewing===id && document.activeElement===document.body)
+        (box.querySelector("button") ?? $("results-title")).focus({preventScroll:true});
+    },"soft","history");
+    box.replaceChildren(el("span",e.message),retry);
+  }
 }
 async function openRun(id, writeRoute = false, focus = true) {
   const wasSame = view === "runs" && viewing === id && seen;
@@ -591,8 +620,8 @@ async function init() {
   let initial=info.lessons.commit.template;
   try {const saved=localStorage.getItem("gem5-demo-draft-v1");if(saved)initial=(await request("/api/validate",JSON.parse(saved))).experiment;}catch{}
   const wanted=location.hash.startsWith("#model=")?location.hash.slice(7):initial.lesson;
-  const id=Object.hasOwn(info.lessons,wanted)?wanted:initial.lesson, cached=drafts[id];
-  const base=cached?.doc?.lesson===id && cached.doc.parameters && cached.doc.sweep?cached.doc:id===initial.lesson?initial:info.lessons[id].template;
+  const id=Object.hasOwn(info.lessons,wanted)?wanted:initial.lesson, cached=savedDraft(id);
+  const base=cached?.doc ?? (id===initial.lesson?initial:info.lessons[id].template);
   adopt(base,cached?.mode==="json"?cached.raw:null);setView("work");$("load-status").hidden=true;
   watchArchitecture();
   const dialog=$("engine-detail");$("engine").onclick=()=>{$("engine-message").textContent="";dialog.showModal();};
@@ -618,7 +647,10 @@ async function init() {
     else if(!event.shiftKey && document.activeElement===items.at(-1)){event.preventDefault();items[0].focus();}
   });
   $("work-view").onclick=()=>openLesson(doc.lesson,true);
-  $("reports-view").onclick=async()=>{try{await listRuns();await openRun(runs.some(r=>r.id===viewing)?viewing:activeId || runs[0]?.id || null,true);}catch(e){feedback(e.message);}};
+  $("reports-view").onclick=async()=>{try{await listRuns();await openRun(runs.some(r=>r.id===viewing)?viewing:activeId || runs[0]?.id || null,true);}catch(e){
+    if(view==="runs") $("result-message").textContent=e.message;
+    else feedback(e.message);
+  }};
   $("add-axis").onclick=()=>{
     const k=currentFields().find(n=>!Object.hasOwn(doc.sweep,n) && (n!=="cpu" || processorOptions(current(),doc).length>1));if(!k)return;
     doc.sweep[k]=[doc.parameters[k]];renderAxes();renderFields();bump();$("axis-key-"+k).focus();
@@ -660,7 +692,15 @@ async function init() {
     try{await listRuns();if(!viewing && runs.length)await openRun(runs[0].id,true,false);else if(viewing)await loadRun(viewing);}
     catch(e){$("result-message").textContent=e.message;}finally{b.disabled=false;}
   };
-  await listRuns();bump(false);await followAddress(false);window.addEventListener("hashchange",()=>followAddress());setInterval(tick,1100);
+  try {
+    await listRuns();bump(false);await followAddress(false);
+  } catch(e) {
+    await followAddress(false);
+    if(view==="runs") {
+      if (!$("result-message").textContent) $("result-message").textContent=e.message;
+    } else feedback(e.message);
+  }
+  window.addEventListener("hashchange",()=>followAddress());setInterval(tick,1100);
   initLearningTour();
 }
 document.querySelector(".skip").addEventListener("click",event=>{
@@ -668,4 +708,4 @@ document.querySelector(".skip").addEventListener("click",event=>{
   $("main").scrollIntoView({block:"start"});
   $("main").focus({preventScroll:true});
 });
-init().catch(e=>{const box=$("load-status");box.hidden=false;box.setAttribute("role","alert");box.textContent=e.message;});
+init().catch(e=>{const box=$("load-status");box.hidden=false;box.setAttribute("role","alert");box.replaceChildren(el("span",e.message),button(translateUI("تلاش دوباره"),()=>location.reload(),"soft","history"));});

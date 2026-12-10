@@ -29,15 +29,15 @@ function chooseCoreCount(selection,supported){
     remember();
     const model=info.lessons.processes;
     const source=formExperiment(),next=copy(model.template);
-    const id=source.sweep.cpu?.includes(previewedCpu)?previewedCpu:source.sweep.cpu?.[0]??source.parameters.cpu;
-    next.parameters.cpu=id;
-    const profile=profileFor(id,source);
-    if(profile)next.processors={[id]:profile};
     const selected={...source.parameters};
     let position=previewCase-1;
     for(const [key,values] of Object.entries(source.sweep).reverse()){
       if(values.length){selected[key]=values[position%values.length];position=Math.floor(position/values.length);}
     }
+    const id=selected.cpu ?? model.base.cpu;
+    next.parameters.cpu=id;
+    const profile=profileFor(id,source);
+    if(profile)next.processors={[id]:profile};
     for(const key of model.fields){
       if(["cpu","cores"].includes(key)||!Object.hasOwn(selected,key))continue;
       if(model.availability?.[key]&&!model.availability[key].includes(cpuFamily(id,source)))continue;

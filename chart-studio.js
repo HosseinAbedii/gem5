@@ -1,6 +1,6 @@
 "use strict";
 
-function chartStudio(data, keys, onInspect) {
+function chartStudio(data, keys, onInspect, onCompare) {
   const panel=el("section",null,"chart-studio");
   const heading=el("h2",translateUI("نمودارهای آزمایش"));heading.prepend(icon("chart"));panel.append(heading);
   const cfg=plotPreset(data,keys);
@@ -14,7 +14,10 @@ function chartStudio(data, keys, onInspect) {
     const active=$("result-structure")?.querySelector(".hardware-tab[aria-pressed=true]");
     if(active){active.focus({preventScroll:true});active.scrollIntoView({block:"center"});}
   },"text-btn","chip");
-  inspect.hidden=true;figure.append(stage,caption,detail,inspect);
+  const compare=button(translateUI("مقایسهٔ این حالت"),()=>onCompare(selected),"text-btn","compare");
+  const actions=el("div",null,"plot-case-actions");actions.hidden=true;
+  compare.hidden=data.rows.length<2;
+  actions.append(inspect,compare);figure.append(stage,caption,detail,actions);
   const tools=el("div",null,"plot-tools");
   const saved=button(translateUI("ذخیرهٔ نمودار SVG"),download,"soft","download");saved.id="save-study-chart";
   const print=button(translateUI("چاپ یا PDF نمودار"),()=>{
@@ -37,7 +40,7 @@ function chartStudio(data, keys, onInspect) {
   let plotWidth=690;
   function selectCase(row,text,axis){
     selected=row.case;detail.textContent=text;
-    inspect.hidden=false;markSelected();onInspect(row.case,axis);
+    actions.hidden=false;markSelected();onInspect(row.case,axis);
   }
   function markSelected(){
     for(const node of panel.querySelectorAll("[data-case]")){
@@ -55,7 +58,7 @@ function chartStudio(data, keys, onInspect) {
   function render(){
     controls.replaceChildren();labels.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.view===cfg.view)));
     if(cfg.view!=="parts"){
-      control("chart-metric","شاخص نمودار",names(keys,k=>metricLabel(data,k)),cfg.metric,v=>{
+      control("chart-metric","شاخص نمودار",names(cfg.nums.length?cfg.nums:keys,k=>metricLabel(data,k)),cfg.metric,v=>{
         cfg.metric=v;if(cfg.xmetric===v)cfg.xmetric=cfg.nums.find(k=>k!==v);
       });
     }
@@ -85,7 +88,7 @@ function chartStudio(data, keys, onInspect) {
     }else{
       control("plot-order","ترتیب میله‌ها",{asc:translateUI("کم به زیاد"),desc:translateUI("زیاد به کم"),case:translateUI("شمارهٔ حالت")},cfg.order,v=>{cfg.order=v;});
     }
-    caption.textContent=translateUI(descriptions[cfg.view]);detail.textContent="";inspect.hidden=true;selected=null;
+    caption.textContent=translateUI(descriptions[cfg.view]);detail.textContent="";actions.hidden=true;selected=null;
     companion.replaceChildren();
     alternate=undefined;alternateStage=undefined;
     // A second view gives context without repeating the selected measurement.
