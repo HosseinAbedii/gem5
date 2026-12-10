@@ -107,10 +107,10 @@ def build_frontend(source, output, english):
                    '<button id="demo-sample" type="button" class="soft">مشاهدهٔ نتایج نمونه</button>')
     for asset in ("demo.css", "style.css", "processors.css", "study.css", "app.js", "architecture.js", "chart-studio.js",
                   "comparison.js", "internals.js", "plots.js", "topology.js", "translations.js"):
-        html = html.replace(f'./{asset}"', f'./{asset}?v=ui-0.6.0"')
+        html = html.replace(f'./{asset}"', f'./{asset}?v=ui-0.6.1"')
     html = html.replace('./demo.js"', './demo.js?v=sandbox-1"')
     html = html.replace('./learning-tour.js"', './learning-tour.js?v=site-tour-2"')
-    html = html.replace('./learning-tour.css"', './learning-tour.css?v=ui-0.6.0"')
+    html = html.replace('./learning-tour.css"', './learning-tour.css?v=ui-0.6.1"')
     html = replace(html, "</div></header>", f"""</div></header>
 <section id="install" class="demo-strip" aria-label="دمو با داده‌های فرضی">
   <div class="demo-strip-inner">

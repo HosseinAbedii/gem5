@@ -624,6 +624,8 @@ async function findEngine(path) {
 async function followAddress(focus=true) {
   const legacy = {"#results":"#runs","#cpu":"#model=cpu","#memory":"#model=ram","#cores":"#model=processes"};
   const hash=legacy[location.hash] ?? location.hash;
+  // The initial workbench is interactive while the run history loads.
+  if(!focus && view==="work" && (!hash || hash==="#model="+doc.lesson))return;
   if(hash==="#runs")return openRun(activeId || runs[0]?.id || null,false,focus);
   if(hash.startsWith("#run="))return openRun(hash.slice(5),false,focus);
   if(hash.startsWith("#model=") && Object.hasOwn(info.lessons,hash.slice(7)))return openLesson(hash.slice(7),false,focus);
