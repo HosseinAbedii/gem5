@@ -1,7 +1,7 @@
 .demo-strip {
-  background: #fff6e6;
-  color: #573d1f;
-  border-block-end: 1px solid #e8d6ba;
+  background: #e8f1fc;
+  color: #273f60;
+  border-block-end: 1px solid #bfcee2;
 }
 .demo-strip-inner {
   max-width: 1540px;
@@ -19,13 +19,13 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: #0c584d;
+  color: #153e89;
   font-weight: 700;
   font-size: .85rem;
   text-decoration: underline;
   text-underline-offset: .22em;
 }
-.demo-result-label { color: #654516; font-size: .85rem; }
+.demo-result-label { color: #244e88; font-size: .85rem; }
 .demo-noscript { padding: 1rem; text-align: center; }
 #run:disabled { opacity: .7; }
 #demo-sample { min-height: 44px; }

@@ -1,7 +1,7 @@
 "use strict";
 
-const plotColors=["#a44120","#315d80","#167164","#715482","#8a661d","#5f675c"];
-const plotInk="#203d46", plotMute="#49646d", plotGrid="#d7e4e6";
+const plotColors=["#2357bc","#7747a7","#087471","#b04f15","#385577","#9b3b66"];
+const plotInk="#172840", plotMute="#4c607a", plotGrid="#d9e3ee";
 const plotNum=new Intl.NumberFormat(numberLocale,{maximumSignificantDigits:5});
 const plotViews={
   sweep:"اثر پارامتر", matrix:"نقشهٔ حرارتی",

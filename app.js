@@ -476,6 +476,15 @@ function paintResults(state, data, experiment) {
     const amount=el("strong",lo === hi ? compactValue(lo) : compactValue(lo)+translateUI(" تا ")+compactValue(hi));
     amount.title=lo === hi ? format(lo) : format(lo)+translateUI(" تا ")+format(hi);
     stat.append(amount);
+    if(vals.length>1){
+      const range=svgPiece("svg",{viewBox:"0 0 120 12",preserveAspectRatio:"none",class:"metric-range","aria-hidden":"true"});
+      range.append(svgPiece("line",{x1:2,x2:118,y1:6,y2:6}));
+      for(const value of new Set(vals)){
+        const x=lo===hi?60:2+116*(value-lo)/(hi-lo);
+        range.append(svgPiece("line",{x1:x,x2:x,y1:2,y2:10,class:"range-mark"}));
+      }
+      stat.append(range);
+    }
     if (data.rows.length > 1) stat.append(el("small",lo === hi ? translateUI("در حالت‌های اندازه‌گیری‌شده") : translateUI("کمینه تا بیشینه")));
     kpis.append(stat);
   }
@@ -491,7 +500,10 @@ function paintResults(state, data, experiment) {
     heading.tabIndex = -1;
     jumps.append(button(translateUI(label),()=>focusSection(heading),"soft",glyph));
   }
-  content.append(jumps,kpis);
+  const measurements=el("figure",null,"measurement-summary");
+  measurements.append(kpis);
+  if(kpis.querySelector(".metric-range")) measurements.append(el("figcaption",translateUI("هر خط کوتاه، جای یک مقدار ثبت‌شده را بین کمینه و بیشینه نشان می‌دهد.")));
+  content.append(jumps,measurements);
   const tabs = el("div",null,"result-tabs"); tabs.setAttribute("role","tablist"); tabs.setAttribute("aria-label",translateUI("نمایش نتایج"));
   const chartTab = button(translateUI("نمودار"),()=>switchTab("chart")), tableTab = button(translateUI("جدول داده‌ها"),()=>switchTab("table"));
   const chartPane = el("div"), tablePane = el("div");
