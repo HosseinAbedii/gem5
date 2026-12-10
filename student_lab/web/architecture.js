@@ -247,7 +247,13 @@ function mapInput(field) {
   const input=$("axis-values-"+field) ?? document.querySelector('#axes .axis[data-field="'+field+'"] input') ?? $("field-"+field);
   return input?.disabled?null:input;
 }
-function pickPart(node) {
+async function leaveMapFullscreen() {
+  if(document.fullscreenElement!==$("architecture-view"))return true;
+  try { await document.exitFullscreen();return true; }
+  catch { return false; }
+}
+async function pickPart(node) {
+  if(!await leaveMapFullscreen()) return;
   const candidates=node.fields.filter(k=>currentFields().includes(k) && mapInput(k));
   const field=candidates.includes(focusField)?focusField:candidates.find(k=>Object.hasOwn(doc.sweep,k)) ?? candidates[0];
   if(!field)return;
@@ -432,8 +438,20 @@ function architectureResult(state, data) {
 }
 
 function watchArchitecture() {
-  $("tune-cpu").onclick=()=>{
+  const board=$("architecture-view"), expand=$("map-fullscreen");
+  expand.hidden=!document.fullscreenEnabled || !board.requestFullscreen;
+  expand.onclick=async()=>{
+    try {
+      if(document.fullscreenElement===board) await document.exitFullscreen();
+      else await board.requestFullscreen();
+    } catch { if(!document.fullscreenElement) expand.hidden=true; }
+  };
+  document.addEventListener("fullscreenchange",()=>{
+    expand.setAttribute("aria-pressed",String(document.fullscreenElement===board));
+  });
+  $("tune-cpu").onclick=async()=>{
     if(!previewedCpu || !doc.sweep.cpu?.includes(previewedCpu))return;
+    if(!await leaveMapFullscreen())return;
     doc.parameters.cpu=previewedCpu;delete doc.sweep.cpu;changeProcessor();$("base-cpu")?.focus();
   };
   $("map-case").onchange=e=>{previewCase=Number(e.target.value);updateArchitecture();};

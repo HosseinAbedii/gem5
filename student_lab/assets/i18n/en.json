@@ -1006,5 +1006,7 @@
   "فایل نتیجهٔ این اجرا ناقص یا ناخواناست.": "The result file for this run is incomplete or unreadable.",
   "رفتن به تنظیمات آزمایش": "Go to experiment settings",
   "رفتن به ورودی نیازمند اصلاح": "Go to the input that needs attention",
-  "با کلیدهای جهت بین نقطه‌ها حرکت کنید. با Enter یا Space یک حالت را انتخاب کنید.": "Use the arrow keys to move between data points. Press Enter or Space to select a case."
+  "با کلیدهای جهت بین نقطه‌ها حرکت کنید. با Enter یا Space یک حالت را انتخاب کنید.": "Use the arrow keys to move between data points. Press Enter or Space to select a case.",
+  "تمام‌صفحه": "Full screen",
+  "هر خط کوتاه، جای یک مقدار ثبت‌شده را بین کمینه و بیشینه نشان می‌دهد.": "Each tick marks a distinct measured value between the minimum and maximum."
 }
